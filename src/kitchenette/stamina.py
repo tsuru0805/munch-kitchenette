@@ -167,6 +167,22 @@ def settle(who: str, tool_names: Iterable[str], now: float | None = None) -> flo
     return None
 
 
+def _charge_round_in_tx(conn, who: str, kind: str, now: float) -> float | None:
+    """What this kind of work costs in the current round, noted on the round; None = already charged."""
+    cfg = _cfg()
+    r = _row(conn, who, now)
+    same_round = r["round_at"] is not None and 0 <= now - float(r["round_at"]) < cfg.stamina_auto_round_seconds
+    kinds = json.loads(r["round_kinds"] or "[]") if same_round else []
+    spent = float(r["round_cost"]) if same_round else 0.0
+    if kind in kinds:
+        return None
+    cost = cfg.stamina_cost_per_kind + (0.0 if same_round else cfg.stamina_cost_base)
+    cost = max(0.0, min(cost, cfg.stamina_cost_cap - spent))
+    conn.execute("UPDATE stamina SET round_at=?, round_kinds=?, round_cost=? WHERE who=?",
+                 (float(r["round_at"]) if same_round else now, json.dumps(kinds + [kind]), spent + cost, who))
+    return cost
+
+
 def settle_call(who: str, tool_name: str, now: float | None = None) -> float | None:
     """Settle one of this server's own tool calls as it happens (stamina.auto_account).
 
@@ -189,18 +205,10 @@ def settle_call(who: str, tool_name: str, now: float | None = None) -> float | N
         conn = db.connect()
         try:
             conn.execute("BEGIN IMMEDIATE")
-            r = _row(conn, who, now)
-            same_round = r["round_at"] is not None and 0 <= now - float(r["round_at"]) < cfg.stamina_auto_round_seconds
-            kinds = json.loads(r["round_kinds"] or "[]") if same_round else []
-            spent = float(r["round_cost"]) if same_round else 0.0
-            if kind in kinds:
+            cost = _charge_round_in_tx(conn, who, kind, now)
+            if cost is None:
                 conn.rollback()
                 return None
-            cost = cfg.stamina_cost_per_kind + (0.0 if same_round else cfg.stamina_cost_base)
-            cost = max(0.0, min(cost, cfg.stamina_cost_cap - spent))
-            conn.execute("UPDATE stamina SET round_at=?, round_kinds=?, round_cost=? WHERE who=?",
-                         (float(r["round_at"]) if same_round else now, json.dumps(kinds + [kind]),
-                          spent + cost, who))
             conn.commit()
         finally:
             conn.close()
@@ -208,6 +216,28 @@ def settle_call(who: str, tool_name: str, now: float | None = None) -> float | N
     except Exception:  # noqa: BLE001
         log.warning("settling a tool call failed", exc_info=True)
         return None
+
+
+def settle_call_in_tx(conn, who: str, tool_name: str, now: float, key: str) -> None:
+    """settle_call() inside the caller's transaction, once per key (the role's own). Raises when it
+    cannot be written, so that what the call did and its stamina land together or not at all."""
+    if not enabled():
+        return
+    cfg = _cfg()
+    gain = _lookup(cfg.stamina_rest, tool_name)
+    kind = None if gain is not None else _lookup(cfg.stamina_work, tool_name)
+    if gain is None and not kind:
+        return
+    once = f"stamina_call:{len(who)}:{who}:{key}"
+    if conn.execute("SELECT 1 FROM once_keys WHERE key=?", (once,)).fetchone():
+        return
+    if gain is not None:
+        pulse_in_tx(conn, who, min(cfg.stamina_recharge_cap, float(gain)), now, rule="rest")
+    else:
+        cost = _charge_round_in_tx(conn, who, kind, now)
+        if cost:
+            pulse_in_tx(conn, who, -cost, now, rule="work")
+    conn.execute("INSERT INTO once_keys (key, at, result) VALUES (?,?,'')", (once, now))
 
 
 def body_line(who: str, now: float | None = None) -> str | None:

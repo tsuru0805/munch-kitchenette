@@ -11,11 +11,10 @@ cooked first.
 """
 from __future__ import annotations
 
-import re
 import uuid
 from datetime import datetime, timedelta
 
-from . import clock, config, db, fridge, kitchen, potion, roles, snacks, stamina
+from . import clock, config, db, fridge, kitchen, naming, potion, roles, snacks, stamina
 from .texts import t
 
 DISH_MAX = 200
@@ -221,11 +220,7 @@ def _format_gap(delta: timedelta) -> str:
     return "".join(parts)
 
 
-def _dish_keys(s: str) -> tuple[str, str]:
-    """Two keys for matching a dish name: as written (blanks removed, case folded), and with
-    everything but word characters stripped (so an emoji in the menu name does not block a match)."""
-    base = re.sub(r"\s+", "", s).casefold()
-    return base, re.sub(r"[^\w]", "", base)
+_dish_keys = naming.keys      # the one rule for names, shared with the kitchen and the fridge
 
 
 def _meal_stats(who: str, now: float) -> tuple[str, int, int]:
@@ -263,16 +258,6 @@ def meals_since(who: str, since: float | None = None, now: float | None = None) 
     return {"now": now, "who": who, "since": float(since), "meals": [dict(r) for r in rows]}
 
 
-def _record_meal(who: str, meal: str, note: str | None, now: float) -> None:
-    conn = _conn()
-    try:
-        conn.execute("INSERT INTO meals (id, who, meal, note, at) VALUES (?,?,?,?,?)",
-                     (uuid.uuid4().hex, who, meal, note or None, now))
-        conn.commit()
-    finally:
-        conn.close()
-
-
 def _drink_potion(who: str, now: float) -> str:
     """Drink one potion bottle hanging on the menu. Not a meal: nothing else is touched."""
     pending = [d for d in list_rows(for_who=who, pending=True) if (d["dish"] or "").strip()]
@@ -295,89 +280,175 @@ def _drink_potion(who: str, now: float) -> str:
     return out
 
 
+def _one_row_per_dish(who: str, rows: list[dict], now: float) -> list[dict]:
+    """Of several rows with the same dish name, one bite eats one: a pot without worms first, then the
+    one served (or put up) earliest. Order of the rest is kept."""
+    pots = kitchen.pots_for_rows(who, [d["id"] for d in rows], now)
+
+    def rank(d: dict) -> tuple:
+        p = pots.get(str(d["id"]))
+        return (bool(p and p["worm_state"]), float(p["served_at"]) if p else d["created_ts"], d["created_ts"])
+    best: dict[str, dict] = {}
+    for d in rows:
+        g = naming.group(d["dish"])
+        if g not in best or rank(d) < rank(best[g]):
+            best[g] = d
+    keep = {id(d) for d in best.values()}
+    return [d for d in rows if id(d) in keep]
+
+
+def _menu_hits(who: str, meal: str, now: float) -> tuple[list[dict], list[dict], naming.Found]:
+    """(the rows on the role's table, the rows this meal crosses off, what the meal names): one row of
+    each dish the meal names (naming.find)."""
+    pending = [d for d in list_rows(for_who=who, pending=True) if (d["dish"] or "").strip()]
+    foods = [d for d in pending if not potion.is_potion_meal(d["dish"])]   # a potion is never food
+    found = kitchen.named(who, meal, now)
+    return pending, _one_row_per_dish(who, [d for d in foods if naming.group(d["dish"]) in found.hits], now), found
+
+
+def _near_lines(attached: list[str], abbreviated: list[str]) -> list[str]:
+    return [t("eat_fuzzy", dish="、".join(dishes[:MENU_LEFT_MAX]), why=t(why))
+            for dishes, why in ((attached, "eat_fuzzy_attached"), (abbreviated, "eat_fuzzy_why")) if dishes]
+
+
 def eat(who: str, meal: str, note: str = "", *, key: str | None = None, now: float | None = None) -> str:
     """Eat one meal and return the receipt. Raises EatRefused when nothing could be eaten.
+    See :func:`eat_bite`."""
+    return eat_bite(who, meal, note, key=key, now=now)["text"]
 
-    key makes the body settlement idempotent (give the same key when retrying the same bite).
-    Runs under the role's after-serving lock, so a pot coming due at the same moment is either on
-    the menu before the meal is matched or already marked eaten before the serving pass looks.
+
+def eat_bite(who: str, meal: str, note: str = "", *, key: str | None = None, now: float | None = None,
+             call: str | None = None) -> dict:
+    """Eat one meal: {"text": the receipt, "replay": True when this key was already eaten}.
+    Raises EatRefused when nothing could be eaten.
+
+    call: the tool this bite is a call of, when that call's own stamina (the rest for eating) is to be
+    credited with it; None leaves it to whoever accounts for the round.
+
+    key makes the whole bite idempotent (give the same key when retrying the same bite): the meal
+    log, the menu, the pots and the body are written in one transaction, and a key already eaten
+    returns the first receipt and changes nothing.
+    Runs under the role's after-serving lock (feeding takes it too), so a pot coming due at the same
+    moment is either on the menu before the meal is matched or already marked eaten before the
+    serving pass looks, and a dish cannot be fed and eaten at once.
     """
     roles.check(who)
     with kitchen.due_lock(who):
-        return _eat_locked(who, meal, note, key=key, now=now)
+        try:
+            return _eat_locked(who, meal, note, key=key, now=now, call=call)
+        except EatRefused:
+            # Another process may have eaten this very bite while this one was looking.
+            done = kitchen.bite_done(who, key) if key and not potion.is_potion_meal(meal or "") else None
+            if done is None:
+                raise
+            return {"text": done or t("eat_settled", meal=meal.strip()), "replay": True}
 
 
-def _eat_locked(who: str, meal: str, note: str, *, key: str | None, now: float | None) -> str:
+def _eat_locked(who: str, meal: str, note: str, *, key: str | None, now: float | None,
+                call: str | None = None) -> dict:
     meal = (meal or "").strip()
     if not meal:
         raise EatRefused(t("eat_empty"))
     now = now or _now()
     if potion.is_potion_meal(meal):
-        return _drink_potion(who, now)
+        return {"text": _drink_potion(who, now), "replay": False}
+    key = key or uuid.uuid4().hex
+    done = kitchen.bite_done(who, key)
+    if done is not None:
+        # done == "": settled by a version that kept no receipt. Its stamina was given then, too.
+        return {"text": done or t("eat_settled", meal=meal), "replay": True}
     gap, today_n, week_n = _meal_stats(who, now)
 
-    # A dish is crossed off when its full name appears in what was eaten (one meal can cross off
-    # several). The reverse, an abbreviation of a dish name, only earns a hint.
+    # A name that only looks like a dish on the table (run together with other characters, or an
+    # abbreviation) earns a hint and eats nothing.
     meal_base, meal_txt = _dish_keys(meal)
-
-    def _hit(dish: str) -> bool:
-        base, txt = _dish_keys(dish)
-        return (len(txt) >= 2 and bool(meal_txt) and txt in meal_txt) or base in meal_base
 
     def _abbrev(dish: str) -> bool:
         base, txt = _dish_keys(dish)
         return (len(meal_txt) >= 2 and bool(txt) and meal_txt in txt) or meal_base in base
 
-    pending = [d for d in list_rows(for_who=who, pending=True) if (d["dish"] or "").strip()]
-    foods = [d for d in pending if not potion.is_potion_meal(d["dish"])]   # a potion is never food
-    potion_aside = len(foods) != len(pending) and potion._norm(potion.NAME) in meal_base
-    hits = [d for d in foods if _hit(d["dish"])]
-    fuzzy = None
+    pending, hits, found = _menu_hits(who, meal, now)
+    potion_aside = (any(potion.is_potion_meal(d["dish"]) for d in pending)
+                    and potion._norm(potion.NAME) in meal_base)
+    attached, abbreviated = list(found.attached), list(found.abbreviated)
+    if not found.hits:
+        abbreviated += [d for d in dict.fromkeys(r["dish"].strip() for r in pending)
+                        if _abbrev(d) and d not in attached + abbreviated]
     if not hits:
-        fuzzy = next((d for d in pending if _abbrev(d["dish"])), None)
         verdict = kitchen.can_eat(who, meal, now)
         if verdict.get("ok") is False:
-            if fuzzy is not None:
-                raise EatRefused(t("eat_none_fuzzy", meal=meal, dish=fuzzy["dish"]))
+            if verdict.get("why") == "cooking":
+                raise EatRefused("\n".join([verdict["text"]] + _near_lines(attached, abbreviated)))
+            if attached or abbreviated:
+                raise EatRefused(t("eat_none_fuzzy", meal=meal,
+                                   dish="、".join((attached + abbreviated)[:MENU_LEFT_MAX])))
             raise EatRefused(verdict.get("text") or t("eat_none", meal=meal))
-    for d in hits:
-        mark_eaten(d["id"], now)
-    left = [d["dish"].strip() for d in pending if d not in hits]
 
-    before = fridge.satiety(who, now)
-    _record_meal(who, meal, note, now)
-    detail = kitchen.eat_detail(who, meal, key=key or uuid.uuid4().hex, now=now)
-    after = fridge.satiety(who, now)
-
-    lines = [t("eat_ok", meal=meal, gap=gap, today=today_n, week=week_n)]
-    if config.get().satiety_enabled:
-        state = (t("eat_state_full") if before >= 60 else
-                 (t("eat_state_due") if before >= config.get().satiety_hungry_below else t("eat_state_starved")))
-        lines.append(t("eat_satiety", before=round(before), after=round(after), state=state))
-    if detail and detail.get("raw_receipt"):
-        lines.append(detail["raw_receipt"])
-    if detail and detail.get("extra"):
-        lines.extend(detail["extra"])
-    if hits:
-        for d in hits:
+    def receipt(detail: dict) -> str:
+        crossed = {p["row_id"] for p in detail["portions"] if p.get("row_id")}
+        ate = [d for d in hits if str(d["id"]) in crossed]
+        left = [d["dish"].strip() for d in pending if d not in ate]
+        before, after = detail["before"], detail["after"]
+        lines = [t("eat_ok", meal=meal, gap=gap, today=today_n, week=week_n)]
+        if config.get().satiety_enabled:
+            state = (t("eat_state_full") if before >= 60 else
+                     (t("eat_state_due") if before >= config.get().satiety_hungry_below else t("eat_state_starved")))
+            lines.append(t("eat_satiety", before=round(before), after=round(after), state=state))
+        if detail.get("raw_receipt"):
+            lines.append(detail["raw_receipt"])
+        lines.extend(detail.get("extra") or [])
+        for d in ate:
             lines.append(t("eat_crossed", dish=d["dish"])
                          + (t("eat_crossed_note", note=d["note"]) if d.get("note") else ""))
-    elif fuzzy is not None:
-        lines.append(t("eat_fuzzy", dish=fuzzy["dish"], why=t("eat_fuzzy_why")))
-    if left:
-        lines.append(t("eat_left", left="、".join(left[:MENU_LEFT_MAX])))
-    if potion_aside:
-        lines.append(t("eat_potion_aside", potion=potion.NAME))
-    if note:
-        lines.append(t("eat_note", preview=note[:30] + ("..." if len(note) > 30 else "")))
-    return "\n".join(lines)
+        lines.extend(_near_lines(attached, abbreviated))
+        if left:
+            lines.append(t("eat_left", left="、".join(left[:MENU_LEFT_MAX])))
+        if potion_aside:
+            lines.append(t("eat_potion_aside", potion=potion.NAME))
+        if note:
+            lines.append(t("eat_note", preview=note[:30] + ("..." if len(note) > 30 else "")))
+        return "\n".join(lines)
+
+    try:
+        detail = kitchen.eat_detail(who, meal, key=key, now=now, menu_rows=hits, record=(meal, note),
+                                    receipt=receipt, elsewhere=False, call=call)
+    except kitchen.BiteTaken as e:
+        raise EatRefused(t("eat_taken", dishes="、".join(e.dishes)) if e.dishes
+                         else t("eat_none", meal=meal)) from None
+    if detail is None:              # settled between the look above and now
+        return {"text": kitchen.bite_done(who, key) or t("eat_settled", meal=meal), "replay": True}
+    return {"text": detail["receipt"], "replay": False}
+
+
+def settle_outside(who: str, meal: str, *, key: str, now: float | None = None) -> dict | None:
+    """A bite the role took through a host's own eating tool (see kitchen.on_round_tools; this
+    server's eat tool never comes here): the same rows come off the menu and the same pots are
+    eaten as with :func:`eat`, but nothing is refused and nothing is written to the meal log (what
+    is neither on the menu nor just served is a meal eaten elsewhere)."""
+    roles.check(who)
+    with kitchen.due_lock(who):
+        _pending, hits, _found = _menu_hits(who, meal, now or _now())
+        try:
+            return kitchen.eat_detail(who, meal, key=key, now=now, menu_rows=hits)
+        except kitchen.BiteTaken:     # those dishes went another way: still a meal, eaten elsewhere
+            return kitchen.eat_detail(who, meal, key=key, now=now)
 
 
 def feed(row_id: str, now: float | None = None) -> dict:
     """The human feeds a dish from the menu to the role it was put up for.
     Returns {row, text (the note for the role), outcome}. Raises MenuError when the row is gone or
-    already eaten, PotionError when a potion row cannot be drunk."""
-    now = now or _now()
+    already eaten, PotionError when a potion row cannot be drunk.
+
+    Crossing the row off, the meal log and settling the pot behind the row are one transaction,
+    under the same lock as the role's own eating."""
+    row = get(row_id)
+    if row is None:
+        raise MenuError(t("detail_not_found"), "not_found")
+    with kitchen.due_lock(row["for_who"]):
+        return _feed_locked(row_id, now or _now())
+
+
+def _feed_locked(row_id: str, now: float) -> dict:
     row = get(row_id)
     if row is None:
         raise MenuError(t("detail_not_found"), "not_found")
@@ -386,10 +457,50 @@ def feed(row_id: str, now: float | None = None) -> dict:
         got = potion.feed(who, str(row_id), now=now)
         mark_eaten(row_id, now)
         return {"row": get(row_id), "text": got["note"], "outcome": "potion", "reply": got["text"]}
-    row = patch(row_id, {"eaten_at": now, "if_pending": True}, now=now)
-    _record_meal(who, row["dish"], None, now)
-    outcome = kitchen.on_eat(who, row["dish"].strip(), key=f"fed:{row_id}", by_her=True, now=now)
-    return {"row": row, "text": "", "outcome": outcome, "reply": ""}
+    if row["eaten_ts"] is not None:
+        raise MenuError(t("detail_already_eaten"), "already_eaten")
+
+    def settle(key: str) -> dict | None:
+        # Settled by the pot behind this very row (not by the newest pot of the same name).
+        return kitchen.eat_detail(who, row["dish"].strip(), key=key, by_her=True, now=now,
+                                  menu_rows=[row], record=(row["dish"], None))
+    try:
+        detail = settle(f"fed:{row_id}")
+        if detail is None:              # fed before and put back
+            uneaten = kitchen.pots_for_rows(who, [row_id], now).get(str(row_id))
+            if uneaten:                 # but the pot behind it was not what was eaten then
+                detail = settle(f"fed:{row_id}:{uneaten['id']}")
+    except kitchen.BiteTaken:
+        pass
+    else:
+        if detail is not None:
+            return {"row": get(row_id), "text": "", "outcome": detail["outcome"], "reply": ""}
+        # Nothing to settle: this row was fed before and put back (its settlement stands), or its role
+        # is not one of the allowed ones any more. It is fed all the same: crossed off, and a meal.
+        if _cross_off_fed(row, now):
+            return {"row": get(row_id), "text": "", "outcome": None, "reply": ""}
+    again = get(row_id)
+    if again is None:
+        raise MenuError(t("detail_not_found"), "not_found")
+    if again["eaten_ts"] is None and again["dish"] != row["dish"]:
+        return _feed_locked(row_id, now)        # renamed in between: it is this row that is fed, as it is now
+    raise MenuError(t("detail_already_eaten"), "already_eaten")
+
+
+def _cross_off_fed(row: dict, now: float) -> bool:
+    conn = _conn()
+    try:
+        conn.execute("BEGIN IMMEDIATE")
+        if conn.execute("UPDATE menu SET eaten_at=?, updated_at=? WHERE id=? AND eaten_at IS NULL AND dish=?",
+                        (now, now, row["id"], row["dish"])).rowcount != 1:
+            conn.rollback()
+            return False
+        conn.execute("INSERT INTO meals (id, who, meal, note, at) VALUES (?,?,?,NULL,?)",
+                     (uuid.uuid4().hex, row["for_who"], row["dish"], now))
+        conn.commit()
+        return True
+    finally:
+        conn.close()
 
 
 # ── reading the menu ────────────────────────────────────────────────────

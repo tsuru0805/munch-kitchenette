@@ -7,6 +7,7 @@ tool behaves the same however it was reached. Every tool takes an optional
 from __future__ import annotations
 
 import logging
+import sqlite3
 import uuid
 from dataclasses import dataclass, field
 
@@ -35,6 +36,7 @@ class ToolResult:
     text: str
     is_error: bool = False
     attachments: list[dict] = field(default_factory=list)   # e.g. the cooking card of a new pot
+    retry: bool = False     # nothing was done and nothing decided: the same call may be made again
 
 
 def _who_schema() -> dict:
@@ -104,10 +106,18 @@ def _toss(who: str, args: dict, key: str) -> ToolResult:
 
 
 def _eat(who: str, args: dict, key: str) -> ToolResult:
+    meal = str(args.get("meal") or "")
     try:
-        return ToolResult(menu.eat(who, str(args.get("meal") or ""), str(args.get("note") or ""), key=key))
+        # the call's own stamina lands in the bite's transaction
+        call = TOOL_EAT if config.get().stamina_auto_account else None
+        return ToolResult(menu.eat_bite(who, meal, str(args.get("note") or ""), key=key, call=call)["text"])
     except menu.EatRefused as e:
         return ToolResult(e.text, True)
+    except sqlite3.Error as e:              # anything else is not about writing, and is raised
+        if potion.is_potion_meal(meal):     # drinking one is not a bite: nothing here knows what was written
+            raise
+        log.warning("eating failed, nothing was written", exc_info=True)
+        return ToolResult(t("eat_store_failed", err=type(e).__name__), True, retry=True)
 
 
 def _snack(who: str, args: dict, key: str, told: bool) -> ToolResult:
@@ -173,6 +183,7 @@ def call(name: str, args: dict | None = None, who: str | None = None, *,
         res = _notes(who)
     else:
         return ToolResult(f"unknown tool: {name}", True)
-    if not res.is_error and config.get().stamina_auto_account and not potion.is_potion_call(name, args):
+    if (name != TOOL_EAT and not res.is_error and config.get().stamina_auto_account
+            and not potion.is_potion_call(name, args)):
         stamina.settle_call(who, name)
     return res

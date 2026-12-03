@@ -66,6 +66,24 @@ default from [CONFIG.md](CONFIG.md).
   with the reason; a pot still on the fire says when it will be ready.
 - A meal raises satiety by how it turned out, moves stamina, and a spoiled
   dish leaves the role **dizzy for two and a half hours**.
+- A dish counts as named when the whole text is its name (a list, or names
+  wrapped or parted by an emoji or a new line, is several), or the name stands
+  on its own in it: on each side the edge of the text, punctuation, a symbol
+  or an emoji (but not a hyphen or a middle dot, which belong to the name unless they are
+  a bullet at the start of a line), the number of a list item, a joining word
+  with something on its other side (和 跟 与 加 配 还有 以及 and with plus) or
+  another dish that counts. Longer names go first: 番茄蛋花汤 is not also
+  蛋花汤. A name run together with other words, or abbreviated, does not eat
+  that dish; the role is told which one it looks like. (「苹果」 with 苹果派 on
+  the menu and an apple in the fridge eats the apple.)
+- One meal can name several dishes. Each comes off the menu, and each pot
+  counts by how it turned out. Of several dishes with the same name,
+  a meal takes one: one without worms first, then the oldest.
+- A pot is eaten through its own row on the menu, or while it is just served
+  and not on the menu yet. Fed by the human, it is the pot behind that row.
+  A pot whose row is gone is never eaten again. A row fed and put back can be
+  fed again; a pot already eaten is not settled twice.
+- Retrying a meal with the same key changes nothing.
 
 ## Leftovers and worms
 
@@ -158,6 +176,10 @@ reported as such rather than swallowed.
 - 菜单上是等着被吃的菜：他自己做的，和你挂给他的。你可以改、可以撤、也可以直接喂给他。
 - **没做的吃不到。**能吃的只有三种：菜单上的、刚出锅的、冰箱里能直接吃的。别的一律拒绝并说明原因；还在火上的会告诉他几点出锅。
 - 吃一顿，饱食度按这道菜做得怎么样涨，体力跟着变；吃了坏掉的菜会**晕两个半小时**。
+- 怎样算说到了一道菜：整句就是菜名（列举出来的、分别括起来的、中间夹着表情或换行的，算好几道），或者菜名在句子里是独立的——左右两边各是句首句尾、标点、符号、表情（间隔号和连字符不算，它们是名字里的；行首当列表符用的除外）、列表的编号、另一侧还有字的连接词（和 跟 与 加 配 还有 以及 and with plus），或者另一道算数的菜。长的名字先认，说「番茄蛋花汤」不会算成「蛋花汤」。菜名和别的字连在一起、或者只报了简称，都不算吃那道菜，只提醒他像哪一道。（菜单上有苹果派、冰箱里有苹果，说「苹果」，吃的是苹果。）
+- 一顿可以说好几道。每道各从菜单上划掉，每一锅各按做得怎么样算。同名的菜挂了好几道，一顿只吃一道：先吃没长虫的，再吃早的。
+- 一锅菜只有两种吃法：经它自己在菜单上的那一行，或者刚出锅、还没挂上菜单的时候。你喂的，算的就是那一行背后的那锅。菜单上那一行已经没了的锅，不会再被吃。喂过又放回桌上的可以再喂，已经吃过的锅不会再算一遍。
+- 同一口用同一个 key 再报一次，什么都不会多算。
 
 ## 剩菜与虫子
 

@@ -33,7 +33,12 @@ def test_fridge_ingredients_are_not_a_dish(clock):
 def test_just_served_pot_can_eat_before_menu_hung(clock):
     _serve(A, "番茄炒蛋", clock["now"])
     assert kitchen.can_eat(A, "番茄炒蛋")["why"] == "pot"
-    assert kitchen.can_eat(A, "番茄炒蛋和粥")["ok"] is False
+    # the same rule as crossing off the menu: the dish's name, standing on its own
+    assert kitchen.can_eat(A, "番茄炒蛋和粥")["why"] == "pot"
+    assert kitchen.can_eat(A, "番茄炒蛋🍅")["why"] == "pot"
+    assert kitchen.can_eat(A, "吃了 番茄炒蛋")["ok"] is False
+    assert kitchen.can_eat(A, "番茄炒蛋盖饭")["ok"] is False
+    assert kitchen.can_eat(A, "番茄")["ok"] is False
     assert kitchen.can_eat(B, "番茄炒蛋")["ok"] is False
 
 
@@ -135,6 +140,6 @@ def test_eat_tool_refusal_is_an_error_and_gives_no_stamina(clock):
 def test_abbreviation_of_a_menu_dish_is_refused_with_a_hint(clock):
     menu.add("三鲜水饺", "human", A)
     res = tools.call("eat", {"meal": "水饺"}, A)
-    assert res.is_error and res.text == "没吃成:桌上没有水饺。有道像它的:三鲜水饺,把菜名写全再吃一次。"
+    assert res.is_error and res.text == "没吃成:桌上没有「水饺」。有道像它的:三鲜水饺,想吃它就只写菜名,再吃一次。"
     ok = tools.call("eat", {"meal": "三鲜水饺"}, A)
     assert not ok.is_error and "菜单划掉：三鲜水饺 ✓" in ok.text

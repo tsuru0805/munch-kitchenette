@@ -26,7 +26,7 @@ import threading
 import uuid
 from datetime import timedelta
 
-from . import clock, config, db, fridge, roles
+from . import clock, config, db, fridge, naming, roles
 from .texts import METHOD_LABELS, OUTCOME_LABEL, OUTCOME_NOTE, OUTCOME_SENTENCE, WORM_NOTE, WORM_SNACK_HEAD, t
 
 log = logging.getLogger(__name__)
@@ -347,13 +347,13 @@ def _exec_cook_locked(collector: list | None, args: dict, who: str) -> tuple[str
         _settle_due(conn, who)
         now = _now()
         for r in _cooking_rows(conn, who):
-            if r["dish"] == dish:
+            if naming.same(r["dish"], dish):
                 # Idempotent retry: a pot of the same name already on the fire is returned as is,
                 # with its card, instead of opening a second one or taking ingredients twice.
                 remain = r["started_at"] + r["duration_seconds"] - now
                 if collector is not None:
                     collector.append(_card_entry(r))
-                return t("cook_already", dish=dish, started=_hm(r["started_at"]),
+                return t("cook_already", dish=r["dish"], started=_hm(r["started_at"]),
                          remain=_fmt_remaining(remain)), False
         if raw_recipe:
             # Cooking by a recipe: the ingredients are still exactly what the role wrote; the recipe
@@ -591,7 +591,7 @@ def _exec_cancel(args: dict, who: str) -> tuple[str, bool]:
             return t("cancel_no_pot"), True
         names = "、".join(t("dish_quoted", dish=r["dish"]) for r in on)
         if dish:
-            hit = [r for r in on if r["dish"] == dish]
+            hit = [r for r in on if r["dish"] == dish] or [r for r in on if naming.same(r["dish"], dish)]
             if not hit:
                 return t("cancel_not_found", dish=dish, names=names), True
             target = hit[0]
@@ -1057,12 +1057,15 @@ def toss_wormed_dish(who: str, text: str, *, key: str, now: float | None = None)
         if done is not None:
             conn.rollback()
             return done
-        r = conn.execute("SELECT id, menu_row_id FROM cook_sessions WHERE who=? AND dish=? AND eaten_at IS NULL"
-                         " AND worm_state IN ('wormed','noted') ORDER BY served_at LIMIT 1",
-                         (who, name)).fetchone()
+        wormy = conn.execute(
+            "SELECT id, dish, menu_row_id FROM cook_sessions WHERE who=? AND eaten_at IS NULL"
+            " AND worm_state IN ('wormed','noted') ORDER BY served_at", (who,)).fetchall()
+        r = next((r for r in wormy if r["dish"] == name), None) or next(
+            (r for r in wormy if naming.same(r["dish"], name)), None)
         if r is None:
             conn.rollback()
             return None
+        name = r["dish"]
         # Off the table at once: the menu row goes in this same transaction, so the dish can no
         # longer be eaten. If the row is not there to delete (it is kept somewhere this server
         # cannot reach), the state stays "tossed" and the next scan removes it.
@@ -1081,6 +1084,82 @@ def toss_wormed_dish(who: str, text: str, *, key: str, now: float | None = None)
 # The menu is checked by the eating flow itself. This answers the other cases: a pot just served and
 # not yet on the menu, or something edible straight from the fridge. Anything else has to be cooked
 # first. Food the human feeds does not come through here.
+#
+# A pot is claimed by a bite in exactly two ways: through the menu row the bite crossed off
+# (cook_sessions.menu_row_id), or as a pot just served that is not on the menu yet. A pot whose row is
+# long gone but whose eaten_at stayed empty (older data has some) is never eaten again.
+
+_NOT_ON_TABLE = "COALESCE(worm_state,'') NOT IN ('tossed','gone')"
+
+
+def _named(conn: sqlite3.Connection, who: str, meal: str, now: float,
+           more: list[dict] | None = None) -> tuple[naming.Found, list[sqlite3.Row]]:
+    """(what the meal names, the pots it names that were just served and are not on the menu yet).
+
+    One look over everything that can be named at once: the dishes on the role's table (and the rows
+    in `more`, just crossed off) and those fresh pots. One fresh pot per dish name: one without worms
+    first, then the earliest served."""
+    table = [r["dish"] for r in conn.execute(
+        "SELECT dish FROM menu WHERE for_who=? AND eaten_at IS NULL", (who,)).fetchall()]
+    table += [r.get("dish") or "" for r in more or []]
+    fresh = conn.execute(
+        "SELECT id, dish, outcome, worm_state, served_at FROM cook_sessions WHERE who=? AND status='served'"
+        f" AND eaten_at IS NULL AND menu_added_at IS NULL AND served_at>? AND {_NOT_ON_TABLE}"
+        " ORDER BY (worm_state IS NOT NULL), served_at, id",
+        (who, now - _cfg().kitchen_menu_retry_max_seconds)).fetchall()
+    found = naming.find([d for d in table if not is_potion_meal(d)] + [r["dish"] for r in fresh], meal)
+    pots: dict[str, sqlite3.Row] = {}
+    for r in fresh:
+        if naming.group(r["dish"]) in found.hits:
+            pots.setdefault(naming.group(r["dish"]), r)
+    return found, list(pots.values())
+
+
+def named(who: str, meal: str, now: float | None = None) -> naming.Found:
+    """What the meal names, of the dishes on the role's table and the pots just served."""
+    conn = _conn()
+    try:
+        _settle_due(conn, who)
+        return _named(conn, who, meal, now or _now())[0]
+    finally:
+        conn.close()
+
+
+def _pot_of_row(conn: sqlite3.Connection, who: str, row_id: str, now: float) -> sqlite3.Row | None:
+    """The uneaten pot behind a menu row: choosing among rows and settling the chosen one both go by
+    this. The pot linked to the row (one without worms first, then the earliest served). When no pot
+    ever was, the pot the row was put up for without that being written on it (the process died between
+    the two), told by what menu.find_for_session goes by: the role's own row, the pot's very name, and
+    put up no earlier than the pot was served. None for a dish the human put up. Only looks."""
+    cols = "id, dish, outcome, worm_state, served_at, menu_row_id"
+    p = conn.execute(
+        f"SELECT {cols} FROM cook_sessions WHERE who=? AND menu_row_id=? AND status='served'"
+        f" AND eaten_at IS NULL AND {_NOT_ON_TABLE}"
+        " ORDER BY (worm_state IS NOT NULL), served_at LIMIT 1", (who, row_id)).fetchone()
+    if p is not None or conn.execute("SELECT 1 FROM cook_sessions WHERE menu_row_id=?", (row_id,)).fetchone():
+        return p
+    m = conn.execute("SELECT dish, created_at FROM menu WHERE id=? AND by=? AND for_who=?",
+                     (row_id, who, who)).fetchone()
+    if m is None:
+        return None
+    return conn.execute(
+        f"SELECT {cols} FROM cook_sessions WHERE who=? AND dish=? AND status='served' AND eaten_at IS NULL"
+        " AND menu_added_at IS NULL AND served_at>? AND served_at-5<=? ORDER BY served_at LIMIT 1",
+        (who, m["dish"].strip(), now - _cfg().kitchen_menu_retry_max_seconds, m["created_at"])).fetchone()
+
+
+def pots_for_rows(who: str, row_ids, now: float | None = None) -> dict[str, dict]:
+    """menu row id -> the uneaten pot behind it ({"id", "dish", "worm_state", "served_at", …}; see
+    _pot_of_row); rows with no pot of the role's (a dish the human put up) are absent."""
+    conn = _conn()
+    try:
+        _settle_due(conn, who)
+        now = now or _now()
+        found = {str(i): _pot_of_row(conn, who, str(i), now) for i in row_ids}
+        return {i: dict(p) for i, p in found.items() if p is not None}
+    finally:
+        conn.close()
+
 
 def can_eat(who: str, meal: str, now: float | None = None) -> dict:
     """{"ok": bool, "why": pot | raw | cooking | none, "text": the refusal sentence}."""
@@ -1091,21 +1170,27 @@ def can_eat(who: str, meal: str, now: float | None = None) -> dict:
         _settle_due(conn, who)
         # Only pots that were just served and are not on the menu yet pass here. Older pots are
         # the menu's business; letting them through would make every past dish edible again.
-        if conn.execute("SELECT 1 FROM cook_sessions WHERE who=? AND status='served' AND eaten_at IS NULL AND dish=?"
-                        " AND menu_added_at IS NULL AND served_at>? LIMIT 1",
-                        (who, meal, now - _cfg().kitchen_menu_retry_max_seconds)).fetchone():
+        if _named(conn, who, meal, now)[1]:
+            conn.commit()
             return {"ok": True, "why": "pot", "text": ""}
-        fire = conn.execute("SELECT started_at, duration_seconds FROM cook_sessions WHERE who=? AND status='cooking'"
-                            " AND dish=? ORDER BY started_at LIMIT 1", (who, meal)).fetchone()
-        if fire is not None:
+        def cooking(r) -> dict:
             conn.commit()
             return {"ok": False, "why": "cooking",
-                    "text": t("eat_cooking", meal=meal, hm=_hm(fire["started_at"] + fire["duration_seconds"]))}
-        iid = fridge.resolve(meal, gone=True)
+                    "text": t("eat_cooking", meal=r["dish"], hm=_hm(r["started_at"] + r["duration_seconds"]))}
+        on = _cooking_rows(conn, who)
+        fire = next((r for r in on if naming.same(r["dish"], meal)), None)
+        if fire is not None:
+            return cooking(fire)
+        name = fridge.eat_name(meal)
+        iid = fridge.resolve(name, gone=True) if name else None
         if fridge.is_raw_edible(iid) and any(fridge.canon(b["item_id"]) == fridge.canon(iid)
                                              for b in fridge._batches(conn, who, now)):
             conn.commit()
             return {"ok": True, "why": "raw", "text": ""}
+        # only a hint, nothing is eaten: a pot whose name appears in what was said is "still on the fire"
+        fire = next((r for r in on if naming.in_text(r["dish"], meal)), None)
+        if fire is not None:
+            return cooking(fire)
         conn.commit()
     finally:
         conn.close()
@@ -1119,89 +1204,196 @@ def is_potion_meal(meal: str) -> bool:
     return potion.is_potion_meal(meal)
 
 
-def eat_detail(who: str, meal: str, *, key: str, by_her: bool = False, now: float | None = None) -> dict | None:
-    """Settle one bite. Returns {"outcome", "session_id", "raw", "raw_receipt"}; None when the key repeats.
+class BiteTaken(Exception):
+    """Every menu row the bite was going to eat left the table in the meantime (fed by the human,
+    crossed off or taken down): nothing was eaten. dishes = their names."""
 
-    - meal matches a served, uneaten pot of this role: settled by that pot's result;
-    - otherwise, something edible straight from the fridge and in stock (not when fed by the human):
-      one piece is taken and eaten; fresh/stale count as raw/raw_meh, spoiled still causes dizziness;
-    - otherwise (a dish the human put on the menu, or eaten elsewhere): a plain meal.
-    Satiety, dizziness and "this pot was eaten" share one transaction with the idempotency key.
-    Stamina gets only the difference the result makes; the meal itself is credited by the rest table.
+    def __init__(self, dishes: list[str]):
+        super().__init__("、".join(dishes))
+        self.dishes = dishes
+
+
+def _bite_key(who: str, key: str) -> str:
+    """A bite's key is the role's own: the same key from two roles is two bites. Both lengths are
+    spelled out, so no role id or key can be mistaken for another."""
+    return f"eat@{len(who)}:{who}:{len(key)}:{key}"
+
+
+def _settled(conn: sqlite3.Connection, who: str, key: str) -> bool:
+    """The bite was settled. Versions before bites were kept per role wrote fill:eat:{key} without
+    the role: such a key still counts as settled, for whichever role uses it again."""
+    return (fridge._once(conn, f"fill:{_bite_key(who, key)}") is not None
+            or fridge._once(conn, f"fill:eat:{key}") is not None)
+
+
+def eaten_before_023(key: str) -> bool:
+    """A version before 0.2.3 settled a bite under this key (it did not write whose)."""
+    conn = _conn()
+    try:
+        return fridge._once(conn, f"fill:eat:{key}") is not None
+    finally:
+        conn.close()
+
+
+def bite_done(who: str, key: str) -> str | None:
+    """Was this role's bite with this key already settled? Its receipt when one was kept, "" when it
+    was settled without one (by an older version), None when it was not."""
+    conn = _conn()
+    try:
+        text = fridge._once(conn, f"eat_receipt:{_bite_key(who, key)}")
+        if text is not None:
+            return text
+        return "" if _settled(conn, who, key) else None
+    finally:
+        conn.close()
+
+
+def eat_detail(who: str, meal: str, *, key: str, by_her: bool = False, now: float | None = None,
+               menu_rows: list[dict] | None = None, cross: bool = True,
+               record: tuple[str, str | None] | None = None, receipt=None,
+               elsewhere: bool = True, call: str | None = None) -> dict | None:
+    """Settle one bite. Returns {"outcome", "session_id", "raw", "raw_receipt", "extra", "portions",
+    "before", "after", "receipt"}; None when the key repeats. Raises BiteTaken when menu rows were
+    given and none of them is still on the table (and nothing else was eaten).
+
+    What was eaten, as portions:
+    - each menu row in menu_rows ({"id", "dish"}, one per dish, as chosen by the caller): the pot
+      behind it (cook_sessions.menu_row_id) settles by that pot's result; a row with no pot of the
+      role's (a dish the human put up) is a plain meal. cross=True crosses the row off in this same
+      transaction, and a row no longer on the table by then is left out (never turned into a plain
+      meal). So is a row whose dish was renamed since it was chosen: it is not what was eaten any more.
+      cross=False means the caller has already crossed it off;
+    - then (not when fed by the human) each pot just served and not on the menu yet whose dish the
+      meal names (naming.find, the rule that chose the rows), one per dish name not eaten through a row;
+    - no menu rows given and nothing of the above: something edible straight from the fridge and in
+      stock (not when fed by the human): one piece is taken and eaten; fresh/stale count as
+      raw/raw_meh, spoiled still causes dizziness. Otherwise a plain meal, eaten elsewhere
+      (elsewhere=False: there is no such thing, BiteTaken is raised instead).
+    Every portion gets its own satiety, dizziness (spoiled), plate, "this pot was eaten" and stamina
+    difference; the meal itself is credited once, by the rest table (call="eat": here, as that tool's
+    call; otherwise by whoever accounts for the round). record=(meal, note) also writes
+    the meal to the meal log; receipt(detail) -> str builds the receipt, which is kept under the key.
+    All of it is one transaction with the idempotency key (the role's own: the same key from another
+    role is another bite): a repeated key settles nothing, and a failure anywhere leaves nothing
+    behind.
+    "outcome" / "session_id" are those of the first portion.
     """
     if not roles.valid(who):
         return None
     now = now or _now()
     meal = (meal or "").strip()
     if is_potion_meal(meal):       # a potion is not a meal: no satiety, handled by potion.drink/feed
-        return {"outcome": "potion", "session_id": None, "raw": None, "raw_receipt": None}
-    outcome = "her"
-    sess_id = None
+        return {"outcome": "potion", "session_id": None, "raw": None, "raw_receipt": None, "extra": [],
+                "portions": []}
+    from . import playkit, stamina
+    cfg = _cfg()
     conn = _conn()
     try:
         _settle_due(conn, who)
         conn.execute("BEGIN IMMEDIATE")
-        r = conn.execute(
-            "SELECT id, outcome, ingredients_json FROM cook_sessions WHERE who=? AND status='served'"
-            " AND eaten_at IS NULL AND dish=? AND COALESCE(worm_state,'') NOT IN ('tossed','gone')"
-            " ORDER BY served_at DESC LIMIT 1", (who, meal)).fetchone()
-        raw_taken = None
-        if r is not None:
-            sess_id, outcome = r["id"], (r["outcome"] or fridge.OK)
-        elif not by_her and fridge.is_raw_edible(fridge.resolve(meal, gone=True)):
-            try:
-                raw_taken = fridge.take_in_tx(conn, who, [(meal, 1)], now)[0]
-            except fridge.FridgeError:
-                raw_taken = None            # not in the fridge: counts as a plain meal eaten elsewhere
-            if raw_taken is not None:
-                f = raw_taken["freshness"]
-                outcome = fridge.SPOILED if f == fridge.BAD else ("raw_meh" if f == fridge.MEH else "raw")
-                fridge._log(conn, who, "ate_raw", t("log_ate_raw", name=raw_taken["name"]), now)
-        gains = _cfg().satiety_gain
-        gain = gains.get(outcome, gains["her"])
         try:
-            v = fridge.settle_meal_in_tx(conn, who, gain, key=f"eat:{key}",
-                                         dizzy_dish=meal if outcome == fridge.SPOILED else None, now=now)
-            if v is None:
+            if _settled(conn, who, key):
                 conn.rollback()
                 return None
-            if sess_id is not None:
-                conn.execute("UPDATE cook_sessions SET eaten_at=? WHERE id=? AND eaten_at IS NULL",
-                             (now, sess_id))
-            from . import playkit
-            extra_lines = playkit.on_eat_in_tx(conn, who, sess_id=sess_id, outcome=outcome, meal=meal, key=key,
-                                               raw=raw_taken is not None, by_human=by_her, now=now)
+            bite = _bite_key(who, key)
+            before = fridge._satiety_now(fridge._appetite_row(conn, who, now), now)
+            fresh = [] if by_her else _named(conn, who, meal, now, menu_rows)[1]
+            portions: list[dict] = []
+            eaten_names: set[str] = set()
+            for row in menu_rows or []:
+                rid = str(row["id"])
+                dish = (row.get("dish") or "").strip()
+                if cross and conn.execute("UPDATE menu SET eaten_at=?, updated_at=? WHERE id=? AND eaten_at IS NULL"
+                                          " AND dish=?", (now, now, rid, row.get("dish"))).rowcount != 1:
+                    continue           # gone, renamed or eaten another way in the meantime: not this bite's
+                eaten_names.add(naming.group(dish))
+                p = _pot_of_row(conn, who, rid, now)
+                if p is not None and p["menu_row_id"] is None:
+                    # Linked now, so it is not put up once more. It is eaten before the role was told
+                    # it is ready: there is nothing left to tell.
+                    conn.execute("UPDATE cook_sessions SET menu_added_at=?, menu_row_id=?, woke_at=COALESCE(woke_at,?)"
+                                 " WHERE id=?", (now, rid, now, p["id"]))
+                portions.append({"outcome": p["outcome"] or fridge.OK, "session_id": p["id"], "dish": p["dish"],
+                                 "row_id": rid} if p is not None else
+                                {"outcome": "her", "session_id": None, "dish": dish, "row_id": rid})
+            for p in fresh:
+                if naming.group(p["dish"]) not in eaten_names:       # one bite eats one dish of a name
+                    portions.append({"outcome": p["outcome"] or fridge.OK, "session_id": p["id"],
+                                     "dish": p["dish"], "row_id": None})
+            raw_taken = None
+            if not portions and menu_rows:
+                # The dishes it was going to eat are gone: this is not "a meal eaten elsewhere".
+                raise BiteTaken([(r.get("dish") or "").strip() for r in menu_rows])
+            if not portions:
+                outcome = "her"
+                name = None if by_her else fridge.eat_name(meal)
+                if name and fridge.is_raw_edible(fridge.resolve(name, gone=True)):
+                    try:
+                        raw_taken = fridge.take_in_tx(conn, who, [(name, 1)], now)[0]
+                    except fridge.FridgeError:
+                        raw_taken = None        # not in the fridge: counts as a plain meal eaten elsewhere
+                    if raw_taken is not None:
+                        f = raw_taken["freshness"]
+                        outcome = fridge.SPOILED if f == fridge.BAD else ("raw_meh" if f == fridge.MEH else "raw")
+                        fridge._log(conn, who, "ate_raw", t("log_ate_raw", name=raw_taken["name"]), now)
+                if raw_taken is None and not elsewhere:
+                    raise BiteTaken([])
+                portions.append({"outcome": outcome, "session_id": None, "dish": meal, "row_id": None})
+            gains = cfg.satiety_gain
+            extra_lines: list[str] = []
+            for i, p in enumerate(portions):
+                # The first portion carries the bite's own key: that is what marks the bite settled.
+                sub = bite if i == 0 else f"{bite}/{p['session_id'] or 'row:' + str(p['row_id'])}"
+                v = fridge.settle_meal_in_tx(conn, who, gains.get(p["outcome"], gains["her"]), key=sub,
+                                             dizzy_dish=p["dish"] if p["outcome"] == fridge.SPOILED else None,
+                                             now=now)
+                if v is None:
+                    conn.rollback()
+                    return None
+                if p["session_id"] is not None:
+                    conn.execute("UPDATE cook_sessions SET eaten_at=? WHERE id=? AND eaten_at IS NULL",
+                                 (now, p["session_id"]))
+                # Stamina gets only the difference the result makes, in this same transaction: it lands
+                # with the bite or not at all.
+                delta = cfg.stamina_outcome_delta.get(p["outcome"], 0.0)
+                if delta and not by_her:
+                    stamina.pulse_in_tx(conn, who, delta, now, rule=f"kitchen:{p['outcome']}")
+                extra_lines += playkit.on_eat_in_tx(conn, who, sess_id=p["session_id"], outcome=p["outcome"],
+                                                    meal=p["dish"], key=sub, raw=raw_taken is not None,
+                                                    by_human=by_her, now=now)
+            if call is not None:
+                stamina.settle_call_in_tx(conn, who, call, now, key=f"eat:{key}")
+            if record is not None:
+                conn.execute("INSERT INTO meals (id, who, meal, note, at) VALUES (?,?,?,?,?)",
+                             (uuid.uuid4().hex, who, record[0], record[1] or None, now))
+            raw_receipt = None
+            if raw_taken is not None:
+                same = fridge.canon(raw_taken["item_id"])
+                left = sum(b["qty"] for b in fridge._batches(conn, who, now) if fridge.canon(b["item_id"]) == same)
+                tail = t("eat_raw_spoiled") if portions[0]["outcome"] == fridge.SPOILED else (
+                    t("eat_raw_meh") if portions[0]["outcome"] == "raw_meh" else "")
+                raw_receipt = t("eat_raw", name=raw_taken["name"], left=left) + tail
+            first = portions[0]
+            out = {"outcome": first["outcome"], "session_id": first["session_id"], "raw": raw_taken,
+                   "raw_receipt": raw_receipt, "extra": extra_lines, "portions": portions, "before": before,
+                   "after": fridge._satiety_now(fridge._appetite_row(conn, who, now), now), "receipt": None}
+            if receipt is not None:
+                out["receipt"] = receipt(out)
+                fridge._mark_once(conn, f"eat_receipt:{bite}", out["receipt"])
         except Exception:
             conn.rollback()
             raise
-        left = None
-        if raw_taken is not None:
-            same = fridge.canon(raw_taken["item_id"])
-            left = sum(b["qty"] for b in fridge._batches(conn, who, now) if fridge.canon(b["item_id"]) == same)
         conn.commit()
     finally:
         conn.close()
-    raw_receipt = None
-    if raw_taken is not None:
-        tail = t("eat_raw_spoiled") if outcome == fridge.SPOILED else (
-            t("eat_raw_meh") if outcome == "raw_meh" else "")
-        raw_receipt = t("eat_raw", name=raw_taken["name"], left=left) + tail
-    # Stamina lives in its own row: credited after the bite is committed. A failure here only
-    # means this bite counted as a plain meal.
-    delta = _cfg().stamina_outcome_delta.get(outcome, 0.0)
-    if delta and not by_her:
-        try:
-            from . import stamina
-            stamina.pulse(who, delta, now=now, rule=f"kitchen:{outcome}")
-        except Exception:  # noqa: BLE001
-            log.warning("stamina difference for a kitchen dish was not recorded", exc_info=True)
-    return {"outcome": outcome, "session_id": sess_id, "raw": raw_taken, "raw_receipt": raw_receipt,
-            "extra": extra_lines}
+    return out
 
 
-def on_eat(who: str, meal: str, *, key: str, by_her: bool = False, now: float | None = None) -> str | None:
-    """eat_detail, returning just the outcome word (great/ok/burnt/spoiled/raw/raw_meh/her/potion)."""
-    d = eat_detail(who, meal, key=key, by_her=by_her, now=now)
+def on_eat(who: str, meal: str, *, key: str, by_her: bool = False, now: float | None = None,
+           menu_rows: list[dict] | None = None, cross: bool = True) -> str | None:
+    """eat_detail, returning just the outcome word (great/ok/burnt/spoiled/raw/raw_meh/her/potion)
+    of the first portion."""
+    d = eat_detail(who, meal, key=key, by_her=by_her, now=now, menu_rows=menu_rows, cross=cross)
     return None if d is None else d["outcome"]
 
 
@@ -1234,8 +1426,17 @@ def on_round_tools(who: str, tool_calls: list[dict]) -> list[dict]:
     """Settle one finished round of tool calls made outside this server.
 
     Each call is {"name", "id", "input"?, "is_error"?}. A tool listed under coupons.earn grants a
-    coupon; a call to an "eat" tool settles the bite. The call id is the idempotency key, so
-    reporting the same round twice changes nothing. Returns the receipts owed to the role.
+    coupon; a call to an "eat" tool settles the bite the way this server's own eat does (the dishes
+    it names come off the menu, one row per name, each settled by the pot behind it), except that it
+    is never refused: naming no dish that is on the menu or just served (by the same rule, so
+    「一盘炒包菜」 does not name 炒包菜) counts as a meal eaten elsewhere, and leaves the table alone.
+    The call id is the idempotency key, so reporting the same round twice changes nothing. Returns
+    the receipts owed to the role.
+
+    The eat branch is only for a host's own eating tool, handed over directly. This server's eat tool
+    settles itself as it is called and never comes through here: service.settle_round passes on only
+    the calls that earn a coupon, so an eat reported in a round is not settled a second time under
+    another key.
     """
     out: list[dict] = []
     if not roles.valid(who):
@@ -1255,8 +1456,9 @@ def on_round_tools(who: str, tool_calls: list[dict]) -> list[dict]:
         elif name.split("__")[-1] == "eat":
             meal = str((call.get("input") or {}).get("meal") or "")
             if meal:
+                from . import menu
                 try:
-                    on_eat(who, meal, key=f"tool:{tid}")
+                    menu.settle_outside(who, meal, key=f"tool:{tid}")
                 except Exception:  # noqa: BLE001
                     log.warning("the bite was not settled", exc_info=True)
     return out

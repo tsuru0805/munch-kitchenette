@@ -55,7 +55,9 @@ Pots are opened, cancelled and tossed by the role through its tools, not here.
 ### `GET /api/kitchen/can_eat?who=&meal=`
 
 `{"ok": bool, "why": "pot" | "raw" | "cooking" | "none", "text": "<refusal>"}`.
-Answers for what is not on the menu.
+Answers for what is not on the menu. `"pot"`: the meal names a pot just served
+(the rule for naming a dish is in [RULES.md](RULES.md), "The menu and eating").
+`"cooking"`: it contains the name of one still on the fire.
 
 ## Fridge
 
@@ -92,7 +94,7 @@ id for dishes the role cooked.
 | `POST /api/menu` `{dish, by, for_who, note?}` | 201 with the row. When `by` is not the role itself the role is told (`menu.posted`). |
 | `PATCH /api/menu/{id}` `{eaten_at?, note?, dish?, if_pending?}` | `if_pending: true` refuses (409) a row already eaten. |
 | `DELETE /api/menu/{id}` | |
-| `POST /api/menu/{id}/feed` | The human feeds the dish to its role: marks it eaten, settles the meal, tells the role (`menu.fed`). `{ok, row, outcome, text, notified}`; `notified` is false when no note was written for the role (`notify.mode = "none"`). 409 if already eaten. |
+| `POST /api/menu/{id}/feed` | The human feeds the dish to its role: marks it eaten, settles the meal (by the pot behind this row, if the role cooked it), tells the role (`menu.fed`). `{ok, row, outcome, text, notified}`; `notified` is false when no note was written for the role (`notify.mode = "none"`). `outcome` is null for a row fed before, put back and fed again, when its pot is already eaten or it has none: it is crossed off and counts as a meal, but the pot, satiety and the rest are not settled again. 409 if already eaten. |
 | `GET /api/meals?who=&since=` | The meals a role has had since `since` (epoch seconds), oldest first: `{now, who, since, meals: [{id, meal, note, at}]}`. Without `since`: today, from midnight in `server.timezone`. Snacks and potions are not meals. |
 
 ## Snacks
@@ -135,7 +137,7 @@ Errors are `{"detail": {"message", "code", "rows"}}` with 409 for `used`,
 |---|---|
 | `GET /api/notes?who=` | `{notes}` waiting, not taken. |
 | `POST /api/notes/take` `{who}` | `{notes, text}`; marks them taken. |
-| `POST /api/inline` `{who, text, message_id?, told?}` | Run bracket markers in a reply. `{receipts: [{marker, args, ok, text, rendered, attachments}], stripped}`. `attachments` is a list of cards, empty for most markers; a `[刷盘子]` that started a washing carries the washing card `{kind: "kitchen_washing", job_id, who, n, per_s, started_at}` (see [CONNECT.md](CONNECT.md) and [`web/README.md`](../web/README.md#the-washing-card)). Sending the same `message_id` again answers the same receipts, cards included. 409 when `inline.enabled` is `false`; with `"auto"` it works, and the first call switches the wording over. |
+| `POST /api/inline` `{who, text, message_id?, told?}` | Run bracket markers in a reply. `{receipts: [{marker, args, ok, text, rendered, attachments}], stripped}`. `attachments` is a list of cards, empty for most markers; a `[刷盘子]` that started a washing carries the washing card `{kind: "kitchen_washing", job_id, who, n, per_s, started_at}` (see [CONNECT.md](CONNECT.md) and [`web/README.md`](../web/README.md#the-washing-card)). Sending the same `message_id` again for the same role answers the same receipts, cards included. 409 when `inline.enabled` is `false`; with `"auto"` it works, and the first call switches the wording over. |
 
 ## Housekeeping
 
@@ -230,7 +232,7 @@ or `{has: false, why}` (`not_settled`, `cancelled`, `legacy`, `feature_off`).
 
 ### `GET /api/kitchen/can_eat?who=&meal=`
 
-`{"ok": 能不能吃, "why": "pot" | "raw" | "cooking" | "none", "text": "不能吃时给他看的那句"}`。回答的是「不在菜单上的东西能不能吃」。
+`{"ok": 能不能吃, "why": "pot" | "raw" | "cooking" | "none", "text": "不能吃时给他看的那句"}`。回答的是「不在菜单上的东西能不能吃」。`"pot"`：说到了一道刚出锅的菜（怎样算说到，见 [RULES.md](RULES.md)「菜单与吃」）；`"cooking"`：句子里含着火上那道菜的名字。
 
 ## 冰箱
 
@@ -263,7 +265,7 @@ or `{has: false, why}` (`not_settled`, `cancelled`, `legacy`, `feature_off`).
 | `POST /api/menu` `{dish, by, for_who, note?}` | 挂一道菜，成功返回 201。挂的人不是他自己时会告诉他。 |
 | `PATCH /api/menu/{id}` `{eaten_at?, note?, dish?, if_pending?}` | 改。带 `if_pending: true` 时，已经吃掉的行会被拒绝（409）。 |
 | `DELETE /api/menu/{id}` | 撤菜。 |
-| `POST /api/menu/{id}/feed` | 你把这道菜喂给他：划掉、算一顿、告诉他。返回 `{ok, row, outcome, text, notified}`；`notified` 为 false 表示没有给他留话（`notify.mode = "none"` 时）。已经吃过返回 409。 |
+| `POST /api/menu/{id}/feed` | 你把这道菜喂给他：划掉、算一顿（是他做的菜，就按这一行背后的那一锅算）、告诉他。返回 `{ok, row, outcome, text, notified}`；`notified` 为 false 表示没有给他留话（`notify.mode = "none"` 时）。喂过又放回的那一行再喂一次，锅已经吃过、或者本来就没有锅，`outcome` 是 null：划掉，仍记一餐，不重复结算锅、饱食度等。已经吃过返回 409。 |
 | `GET /api/meals?who=&since=` | 他从 `since`（秒数）起吃过的饭，早的在前：`{now, who, since, meals: [{id, meal, note, at}]}`。不写 `since` 就是今天（按 `server.timezone` 的零点起算）。零食和药剂不算一顿饭。 |
 
 ## 零食
@@ -305,7 +307,7 @@ or `{has: false, why}` (`not_settled`, `cancelled`, `legacy`, `feature_off`).
 |---|---|
 | `GET /api/notes?who=` | 看有哪些话在等，不取走。 |
 | `POST /api/notes/take` `{who}` | 取走并标记，返回 `{notes, text}`。 |
-| `POST /api/inline` `{who, text, message_id?, told?}` | 执行一条回复里的方括号标签，返回每个标签的回执和去掉方括号行之后的正文。回执里的 `attachments` 是随回执带回的卡片，多数标签是空的；开始了一趟刷盘子的 `[刷盘子]` 会带一张刷盘子卡 `{kind: "kitchen_washing", job_id, who, n, per_s, started_at}`（见 [CONNECT.md](CONNECT.md) 和 [`web/README.md`](../web/README.md#刷盘子卡)）。同一个 `message_id` 再送一次，回的是同样的回执，卡片也在。`inline.enabled` 是 `false` 时返回 409；是 `"auto"` 时照常可用，第一次调用之后提示语就改成教他写方括号。 |
+| `POST /api/inline` `{who, text, message_id?, told?}` | 执行一条回复里的方括号标签，返回每个标签的回执和去掉方括号行之后的正文。回执里的 `attachments` 是随回执带回的卡片，多数标签是空的；开始了一趟刷盘子的 `[刷盘子]` 会带一张刷盘子卡 `{kind: "kitchen_washing", job_id, who, n, per_s, started_at}`（见 [CONNECT.md](CONNECT.md) 和 [`web/README.md`](../web/README.md#刷盘子卡)）。同一个角色的同一个 `message_id` 再送一次，回的是同样的回执，卡片也在。`inline.enabled` 是 `false` 时返回 409；是 `"auto"` 时照常可用，第一次调用之后提示语就改成教他写方括号。 |
 
 ## 杂项
 

@@ -1,5 +1,44 @@
 # What the upgrade changed
 
+<a id="upgrade-0.2.3"></a>
+### From 0.2.2 to 0.2.3
+
+This version fixes how eating finds the pots. In 0.2.2 a meal naming two dishes, say 「咕噜肉＋炒白菜」, crossed both off the menu, but the pots behind them were never recorded as eaten: the meal counted as an ordinary one, and the dish book missed them.
+
+**Run these**, in the directory you cloned into:
+
+```sh
+git pull
+source .venv/bin/activate          # your own environment; Windows: .venv\Scripts\activate
+pip install -U .                   # installed with -e before? do it the same way again: pip install -e .
+```
+
+Then restart `kitchenette serve` (stop it, start it again). Once the new one runs, `GET /api/about` answers `"version": "0.2.3"`. Coming from an older version? The same commands take you straight to 0.2.3; read [the 0.2.2 section](#upgrade-0.2.2) below too, and the ones before it if they apply.
+
+**Your data needs nothing from you.** No table or column is added, and nothing is changed on start. The only new rows are in the table of used keys, written as meals are eaten and replies are run from now on. What 0.2.2 left behind stays as it was:
+
+- A meal 0.2.2 already settled is not settled again if its key comes back: the answer is 「这一口已经算过了：…」, with no second meal, satiety or stamina. Receipts of `/api/inline` kept before the upgrade still answer when that reply is sent again; they do not say whose they were, so they answer any role that sends it.
+- Pots 0.2.2 left with their menu row crossed off but not recorded as eaten stay that way. A new meal never eats them, and they are not added to the dish book as eaten.
+
+**What you will see change:**
+
+- Which dish a meal names is told more strictly. Before, a dish was crossed off whenever its name appeared anywhere, so saying 「番茄蛋花汤」 also crossed off 「蛋花汤」. Now the whole text is the dish's name (a list is not: 「咕噜肉、炒包菜」, 「咕噜肉」「炒包菜」, two lines, or two names with an emoji between them are two dishes), or the name stands on its own in it: on each side the edge of the text, punctuation, a symbol or an emoji (not a hyphen or a middle dot, except as a bullet at the start of a line), the number of a list item (1. 2. / 一、二、 / ① ②), a joining word with something on its other side (和 跟 与 加 配 还有 以及 and with plus), or another dish that counts. Longer names are found first and keep their characters. A space is not an edge ("tomato soup" does not name "soup"). Known limit: a numbered list that starts in the middle of a sentence (「今天吃了 1. 咕噜肉 2. 炒包菜」) or is numbered with Roman numerals may have only one of its dishes eaten; the others are pointed out. 「吃了蛋花汤」, 「一盘蛋花汤」 and 「加蛋花汤」 no longer name 蛋花汤. A name that only looks like a dish is left on the menu and pointed out. When nothing is named, nothing is eaten and nothing is recorded, unless the whole text is something that can be eaten straight from the fridge and is in it: then that is eaten (「苹果」 with 苹果派 on the menu eats an apple, leaves the pie and mentions it). It comes before the hint about a pot on the fire whose name is only contained in it.
+- A meal that names several dishes on the menu crosses each one off, and each pot behind them is recorded as eaten and counts by how it turned out: its own satiety, its own stamina difference, dizziness named after the spoiled one, one entry each in the dish book, one plate each when plates are on. It is still one meal: one line in the meal log, the rest for eating credited once. A dish the human put up counts as an ordinary meal, each one.
+- Several rows with the same name: one meal crosses off one, one without worms first, then the oldest. Before, all of them went, the wormy one included.
+- A pot just served and not on the menu yet can be eaten too, by the same rule: 「咕噜肉，好吃」 eats it, 「吃了咕噜肉」 does not.
+- Feeding a dish from the page settles the pot behind that row. Before, it was the newest pot of that name. A row fed and put back can be fed again; a pot already eaten is not settled again.
+- A pot is eaten only through its own menu row, or while it is just served. An old pot whose row is gone is never eaten by a new meal. A pot whose row went up without the pot being told (the process stopped in between) is found again when that row is eaten or fed, and is not put up a second time.
+- The whole meal is written at once, the stamina for eating included, or not at all: when it cannot be written, the role is told so and the same meal can be sent again. Sending the same meal again with the same key returns the first receipt and adds nothing. Keys are per role: two roles using the same key eat two meals. So are the replies of `/api/inline`: the same `message_id` from two roles is two replies.
+- A dish whose row was changed between the role naming it and the meal being written (fed, crossed off, renamed or removed from the page) is not eaten; when that was all of it, the role is told 「没吃成:…那行刚刚被动过,先看一眼菜单。」 (not eaten: that row was changed just now, look at the menu first). Feeding and the role eating the same dish at the same moment: one of them gets it.
+- Names written a little differently (a space, capitals, an emoji) are the same name when retrying a pot already on the fire, turning the heat off and throwing out a wormy dish (the exact name first, for the last two), and when eating something straight from the fridge (「🍎苹果」 is 苹果, 「苹果派」 is not). Buying, cooking, sealing and looking up recipes take ingredient names exactly, as before. The "still on the fire" answer also comes when the sentence only contains the dish's name.
+
+**If you built on its interfaces:**
+
+- The eat tool's description changed one sentence: a dish is crossed off when its name stands on its own in the meal, and several dishes are separated with 、. If you copied that description into a prompt of your own, update it.
+- `GET /api/kitchen/can_eat` answers `"why": "pot"` when the meal names the dish by the rule above, and `"cooking"` when it contains the dish's name; before, both needed exactly the name.
+- `POST /api/menu/{id}/feed` answers as before; `outcome` is null for a row fed again, when its pot is already eaten or it has none: it counts as a meal, nothing else is settled again.
+- In Python: `kitchen.eat_detail` returns `portions` (one per pot or row eaten), and `kitchen.on_round_tools` crosses a host's own eat off the menu by the same rule (naming no dish, it still counts as a meal eaten elsewhere and leaves the menu alone).
+
 <a id="upgrade-0.2.2"></a>
 ### From 0.2.1 to 0.2.2
 
@@ -119,6 +158,45 @@ The four optional hooks — a wallet, a small model playing the vendor, a weathe
 ---
 
 # 中文：这次升级改了什么
+
+<a id="upgrade-0.2.3-zh"></a>
+### 从 0.2.2 升到 0.2.3
+
+这一版修的是吃饭怎么认锅。0.2.2 里，一顿饭写了两道菜，比如「咕噜肉＋炒白菜」，菜单上两道都划掉了，背后那两锅却没记成吃过：这顿按普通一顿算，图鉴里也少记了。
+
+**照着敲**，在你当初 clone 下来的那个目录里：
+
+```sh
+git pull
+source .venv/bin/activate          # 你自己的环境；Windows 用: .venv\Scripts\activate
+pip install -U .                   # 当初用 -e 装的，就照原样再装一遍：pip install -e .
+```
+
+然后重启 `kitchenette serve`（停掉再启动）。新的跑起来以后，`GET /api/about` 回的是 `"version": "0.2.3"`。还在用更早的版本？同样这几行就直接到 0.2.3，下面 [0.2.2 那一节](#upgrade-0.2.2-zh) 也看一下，再早的按需看。
+
+**数据不用你动。** 不加表，不加列，启动时什么都不改。唯一新增的是「用过的 key」那张表里的行，从今以后吃饭、执行回复里的标签时才写。0.2.2 留下的东西保持原样：
+
+- 0.2.2 已经算过的那一口，同一个 key 再报过来，不会再算一遍：回「这一口已经算过了：…」，不多记一顿，饱食度和体力都不变。升级前 `/api/inline` 存下的回执，同一条回复再发过来照旧认；它们没写是哪个角色的，所以哪个角色发来都认。
+- 0.2.2 留下的那种锅——菜单那一行划掉了、锅却没记吃过——还是那样。新的一顿不会把它们吃掉，图鉴里也不会补记成吃过。
+
+**你会看到的变化：**
+
+- 认菜名比以前严了。以前菜名只要出现在句子里就划掉，说「番茄蛋花汤」会把「蛋花汤」也划了。现在要么整句就是菜名（「咕噜肉、炒包菜」、「咕噜肉」「炒包菜」、分两行、中间夹个表情，都是两道），要么菜名在句子里是独立的：左右两边各是句首句尾、标点、符号、表情（间隔号和连字符不算，除非是行首的列表符）、列表的编号（1. 2.／一、二、／①②）、另一侧还有字的连接词（和 跟 与 加 配 还有 以及 and with plus），或者另一道算数的菜。长的名字先认，认走的字不再算给短的。空格不算隔开（"tomato soup" 认不出 "soup"）。已知的限制：编号从句子中间开始的（「今天吃了 1. 咕噜肉 2. 炒包菜」），或者用罗马数字编号的，可能只吃到其中一道，其余的会提醒。「吃了蛋花汤」「一盘蛋花汤」「加蛋花汤」也不再认成蛋花汤。只是像的，留在菜单上，提醒他一句。一道都没认出来，就什么都不吃、什么都不记；只有一种例外：整句正好是冰箱里现成能直接吃的东西，那就吃它（菜单上挂着苹果派，说「苹果」，吃的是冰箱里的苹果，苹果派不动，提一句）。火上那锅的名字只是被这句话包含着的，不会拦住它。
+- 一顿饭写到了菜单上的好几道菜，每道都划掉，背后的每一锅都记成吃过，各按做得怎么样算：饱食度各加各的，体力各补各的差，吃到坏的那锅，晕的是那道菜的名字，图鉴里各记一次，开着刷盘子就各出一个盘子。它仍然是一顿：饭表里记一条，「吃饭」本身回的体力只算一次。你挂给他的菜，每道各算一份普通的一顿。
+- 同名的菜挂了好几行，一顿只划一行：先划没长虫的，再划早的。以前是一口全划掉，连长虫的那盘一起。
+- 刚出锅、还没挂上菜单的锅也能吃到，规矩和菜单一样：「咕噜肉，好吃」吃得到，「吃了咕噜肉」吃不到。
+- 你在页面上喂的，算的是那一行背后的那一锅。以前算的是同名的最新一锅。喂过又放回桌上的，可以再喂；已经吃过的锅不会再算一遍。
+- 一锅菜只经它自己在菜单上的那一行被吃，或者在刚出锅的时候被吃。菜单那一行已经没了的老锅，不会被新的一顿吃掉。菜单那一行挂上了、锅却没来得及记上的（中途停了），吃那一行或喂那一行时会认回来，不会再挂一次。
+- 一顿饭要么整个记上，要么什么都不记，「吃饭」回的那点体力也在里面；写不进去会告诉他，同一顿可以再发一次。同一顿用同一个 key 再发一次，回的是第一次的回执，什么都不多算。key 按角色分开：两个角色用了同一个 key，就是两顿。`/api/inline` 的回复也一样：两个角色用了同一个 `message_id`，是两条回复。
+- 他报了菜名、还没记上的那一瞬间，这道菜那一行被动过（被喂了、被划掉了、改名了、被撤了），这道就不算他吃的；全被动过时，他会收到「没吃成:…那行刚刚被动过,先看一眼菜单。」。你喂和他吃同一道菜撞在同一刻，只有一边吃得到。
+- 名字写得稍有不同（多个空格、大小写、带个表情），在这几处算同一个名字：火上已有同名的锅时再开一次、关火、扔长虫的菜（这两处先找一字不差的），还有从冰箱里直接拿东西吃（「🍎苹果」就是苹果，「苹果派」不是）。买菜、下锅、封罐、查食谱的食材名照旧要一字不差。「还在火上」的提示，句子里含着菜名就会给。
+
+**如果你在它的接口上搭了东西：**
+
+- 吃饭工具的说明改了一句：meal 里单独写出菜单上的菜名，就自动划掉那道菜，一顿几道用顿号隔开。把这段说明抄进自己提示词的，照着换一下。
+- `GET /api/kitchen/can_eat`：照上面的规矩认得出是哪道刚出锅的菜，就回 `"why": "pot"`；句子里含着火上那道菜的名字，就回 `"cooking"`。以前两样都要一字不差。
+- `POST /api/menu/{id}/feed`：回的和以前一样；放回再喂的那一行，锅已经吃过、或者本来就没有锅，`outcome` 是 null：仍记一餐，别的不重复结算。
+- Python 里：`kitchen.eat_detail` 多回一个 `portions`（吃掉的每一锅、每一行各一项）；`kitchen.on_round_tools` 处理宿主自己的吃饭工具时，也照同一个规矩划菜单（一道都没认出来，仍算在外面吃的一顿，菜单不动）。
 
 <a id="upgrade-0.2.2-zh"></a>
 ### 从 0.2.1 升到 0.2.2

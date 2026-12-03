@@ -7,7 +7,7 @@ module.exports = {
   expo: {
     name: "Kitchenette",
     slug: "kitchenette-page",
-    version: "0.2.2",
+    version: "0.2.3",
     orientation: "portrait",
     userInterfaceStyle: "light",
     platforms: ["web"],

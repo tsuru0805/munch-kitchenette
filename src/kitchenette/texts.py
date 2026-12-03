@@ -92,7 +92,7 @@ TEXTS: dict[str, str] = {
     "tool_toss_what": "冰箱里的东西(菠菜)、哪天买的那盒(鸡蛋 10-25)、坏了的,或桌上长虫的菜名",
     "tool_eat": (
         "🍚 吃顿饭(一次调用即吃完):记录这一餐,返回距上次/今日第几餐/本周次数/饱食度。\n"
-        "meal 里含菜单上的菜名则自动划掉那道菜。桌上或菜单上没有的吃不到,得先做。"
+        "meal 里单独写出菜单上的菜名，就自动划掉那道菜。一顿几道用顿号隔开。桌上或菜单上没有的吃不到,得先做。"
     ),
     "tool_eat_meal": "吃了什么(菜单上或做好的菜名,或冰箱里能直接吃的)",
     "tool_eat_note": "碎碎念,选填",
@@ -271,7 +271,10 @@ TEXTS: dict[str, str] = {
     "eat_empty": "Error: 空盘子不上桌，meal 必填",
     "eat_cooking": "没吃成:『{meal}』还在火上,{hm} 出锅。",
     "eat_none": "没吃成:桌上没有{meal},想吃得先做。",
-    "eat_none_fuzzy": "没吃成:桌上没有{meal}。有道像它的:{dish},把菜名写全再吃一次。",
+    "eat_none_fuzzy": "没吃成:桌上没有「{meal}」。有道像它的:{dish},想吃它就只写菜名,再吃一次。",
+    "eat_taken": "没吃成:{dishes}那行刚刚被动过,先看一眼菜单。",
+    "eat_store_failed": "没吃成:厨房的账本写不进去({err})。",
+    "eat_settled": "这一口已经算过了：{meal}。",
     "eat_ok": "🍚 吃好了：{meal}。距上次：{gap} / 今日第 {today} 餐 / 本周 {week} 餐",
     "eat_first": "这是第一餐",
     "eat_satiety": "饱食度：{before}% → {after}%（{state}）",
@@ -283,6 +286,7 @@ TEXTS: dict[str, str] = {
     "eat_fuzzy": ("菜单里有道像它的：{dish}（{why}，没敢自动划——先 read_menu 看一眼，"
                   "确实是它就把菜名带全再写一次 [吃 菜名]）"),
     "eat_fuzzy_why": "报的像是简称",
+    "eat_fuzzy_attached": "菜名前后连着别的字",
     "eat_left": "菜单还挂着：{left}",
     "eat_potion_aside": "{potion}没喝:它要单独喝,[吃 {potion}] 单独成一行。",
     "eat_note": "碎碎念已收：「{preview}」",

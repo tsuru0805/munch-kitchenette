@@ -26,7 +26,7 @@ import time
 import urllib.parse
 import uuid
 
-from . import clock, config, db, roles
+from . import clock, config, db, naming, roles
 from .texts import CATEGORY_LABEL, FRESH_LABEL, t
 
 log = logging.getLogger(__name__)
@@ -201,6 +201,19 @@ def resolve(name: str, *, gone: bool = False) -> str | None:
         if v is not None and (gone or not recipes.is_vendor_only(v)):
             iid = v
     return iid
+
+
+def eat_name(text: str) -> str | None:
+    """What the role says it eats -> the name of that thing as resolve() knows it, or None. Eating is
+    lenient about how the name is written (a blank, capitals, an emoji at the end), by the rule for
+    dishes (naming.whole): 「🍎苹 果！」 is 苹果, 「苹果派」 and 「草莓、牛奶」 are nothing else's name."""
+    n = (text or "").strip()
+    if resolve(n, gone=True) is not None:
+        return n
+    from . import recipes
+    pool = [*_index()[1], *(nm for it in recipes.EXTRA_ITEMS for nm in (it["name"], *it.get("aliases", ()))),
+            *(k["name"] for k in kinds()), *recipes.vendor_names()]
+    return next((nm for nm in pool if naming.whole(nm, n) and resolve(nm, gone=True) is not None), None)
 
 
 _ALIAS_DEPTH = 8          # an alias chain longer than this (or a loop) is ignored

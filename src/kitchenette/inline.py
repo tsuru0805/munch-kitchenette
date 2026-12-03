@@ -19,7 +19,7 @@ import re
 import uuid
 from dataclasses import asdict, dataclass, field
 
-from . import db, roles, tools
+from . import db, kitchen, roles, tools
 from .texts import MARKER_BUY, MARKER_EAT, MARKER_SNACK, MARKER_TOSS, t
 
 # marker -> (tool, argument name)
@@ -84,6 +84,19 @@ def render(marker: str, ok: bool, hint: str) -> str:
     return t("inline_failed", marker=marker, hint=hint) if hint else t("inline_failed_bare", marker=marker)
 
 
+def _key(who: str, tool: str, a: Action, message_id: str) -> str:
+    """One marker of one reply of one role."""
+    parts = [who, tool, a.marker if tool == "play" else "", message_id, a.index]
+    return hashlib.sha1(json.dumps(parts, ensure_ascii=False).encode()).hexdigest()[:16]
+
+
+def _key_before_023(tool: str, a: Action, message_id: str) -> str:
+    """The key as it was before 0.2.3, without the role. Receipts kept under it carry no role either,
+    so they answer whichever role sends that reply again; nothing new is kept under it."""
+    return hashlib.sha1((f"{tool}:{a.marker}:{message_id}:{a.index}" if tool == "play" else
+                         f"{tool}:{message_id}:{a.index}").encode()).hexdigest()[:16]
+
+
 def _stored(key: str) -> Receipt | None:
     conn = db.connect()
     try:
@@ -116,14 +129,17 @@ def execute(who: str | None, text: str, message_id: str | None = None, *, told: 
     out: list[Receipt] = []
     for a in parse(text):
         tool, arg = MARKERS.get(a.marker, ("play", ""))
-        key = (hashlib.sha1(f"{tool}:{a.marker}:{message_id}:{a.index}".encode()).hexdigest()[:16]
-               if message_id and tool == "play" else
-               hashlib.sha1(f"{tool}:{message_id}:{a.index}".encode()).hexdigest()[:16] if message_id else None)
+        key = _key(who, tool, a, message_id) if message_id else None
         if key:
             done = _stored(key)
+            old = _key_before_023(tool, a, message_id)
+            if done is None:
+                done = _stored(old)         # kept before the upgrade
             if done is not None:
                 out.append(done)
                 continue
+            if tool == "eat" and kitchen.eaten_before_023(old):
+                key = old                   # eaten before the upgrade, only its receipt was not kept
         if tool == "play":
             from . import playkit, service
             service.serve_due(who)
@@ -138,7 +154,7 @@ def execute(who: str | None, text: str, message_id: str | None = None, *, told: 
         res = tools.call(tool, {arg: a.args}, who, key=key, told=told)
         receipt = Receipt(a.marker, a.args, not res.is_error, res.text, render(a.marker, not res.is_error, res.text),
                           list(res.attachments))
-        if key:
+        if key and not res.retry:       # a failure to write is not an answer: the same reply may try again
             _store(key, receipt)
         out.append(receipt)
     return out

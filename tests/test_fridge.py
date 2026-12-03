@@ -590,7 +590,9 @@ def test_coupon_failure_is_visible(clock, monkeypatch):
 
 def test_stamina_delta_by_outcome(clock, monkeypatch):
     got = []
-    monkeypatch.setattr(stamina, "pulse", lambda who, delta, **kw: got.append((who, delta, kw.get("rule"))) or 0.5)
+    # the difference lands inside the bite's own transaction
+    monkeypatch.setattr(stamina, "pulse_in_tx",
+                        lambda conn, who, delta, now, rule="": got.append((who, delta, rule)) or 0.5)
     fridge.buy_her(A, ["egg"])
     _cook(A, "蛋", ["鸡蛋"])
     clock["now"] += 601

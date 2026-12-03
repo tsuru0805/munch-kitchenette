@@ -226,6 +226,12 @@ def vendor_resolve(name: str) -> str | None:
     return vid if vid in _VENDOR_NAMES else None
 
 
+def vendor_names() -> list[str]:
+    """Every name vendor_resolve() knows."""
+    _ensure_vendor_names()
+    return [*_VENDOR_ONLY_NAMES, *_VENDOR_NAMES.values()]
+
+
 def is_staple_extra(name: str) -> bool:
     return (name or "").strip() in STAPLES_EXTRA and play.on("recipes_public")
 

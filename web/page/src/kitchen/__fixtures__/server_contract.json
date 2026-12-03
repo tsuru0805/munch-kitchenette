@@ -24,7 +24,7 @@
    "coupon_max": 3,
    "hungry_below": 30.0
   },
-  "now": 1795750159.78269,
+  "now": 1796222136.743374,
   "roles": {
    "default": "companion",
    "list": [
@@ -41,7 +41,7 @@
   },
   "timezone": "Asia/Tokyo",
   "timezone_label": "",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "words": {
    "app_name": "App",
    "human_name": "用户",
@@ -73,7 +73,7 @@
    "coupon_max": 3,
    "hungry_below": 30.0
   },
-  "now": 1795750159.791151,
+  "now": 1796222136.75146,
   "roles": {
    "default": "companion",
    "list": [
@@ -90,7 +90,7 @@
   },
   "timezone": "Asia/Tokyo",
   "timezone_label": "",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "words": {
    "app_name": "App",
    "human_name": "用户",
@@ -122,7 +122,7 @@
    "coupon_max": 3,
    "hungry_below": 30.0
   },
-  "now": 1795750759.874153,
+  "now": 1796222736.8294752,
   "roles": {
    "default": "companion",
    "list": [
@@ -139,7 +139,7 @@
   },
   "timezone": "Asia/Tokyo",
   "timezone_label": "",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "words": {
    "app_name": "App",
    "human_name": "用户",
@@ -149,8 +149,8 @@
  "book": {
   "pages": [
    {
-    "created_at": 1795750159.8068538,
-    "id": "p-cef9799a",
+    "created_at": 1796222136.7661262,
+    "id": "p-246964b4",
     "kind": "fav",
     "main": [
      {
@@ -170,8 +170,8 @@
     "version": 1
    },
    {
-    "created_at": 1795750159.8096151,
-    "id": "p-d1b8862d",
+    "created_at": 1796222136.7686021,
+    "id": "p-05bb0968",
     "kind": "own",
     "main": [
      {
@@ -878,7 +878,7 @@
    "category": "fruit",
    "category_label": "水果",
    "custom": true,
-   "id": "u_7baf81883c",
+   "id": "u_08487ac35f",
    "name": "柿子",
    "pack_qty": 1,
    "raw_edible": true,
@@ -986,7 +986,7 @@
     "art": null,
     "best": "great",
     "eaten": 0,
-    "first_at": 1795749559.755105,
+    "first_at": 1796221536.718823,
     "good": 1,
     "human_note": "",
     "icon": "friedegg",
@@ -1005,7 +1005,7 @@
     "art": null,
     "best": "great",
     "eaten": 1,
-    "first_at": 1795750159.814949,
+    "first_at": 1796222136.7733781,
     "good": 1,
     "human_note": "",
     "icon": "steamer",
@@ -1038,8 +1038,8 @@
    "washing": 0
   },
   "job": null,
-  "machine_at": 1795750759.8295228,
-  "now": 1795750759.845862,
+  "machine_at": 1796222736.786499,
+  "now": 1796222736.800842,
   "on": true,
   "quota": null,
   "self_wash": false
@@ -1439,16 +1439,16 @@
   },
   "dizzy": {
    "dish": "坏汤",
-   "since": 1795749559.7399292,
-   "until": 1795758559.7399292
+   "since": 1796221536.703924,
+   "until": 1796230536.703924
   },
   "items": [
    {
-    "batch_id": "567c85c7167d4582b8abdd024e468218",
-    "bought_at": 1795749559.733535,
+    "batch_id": "792a0fe96ce143a093f4c7a402890de8",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "leafy",
-    "expires_at": 1795922359.733535,
+    "expires_at": 1796394336.69756,
     "freshness": "fresh",
     "item_id": "spinach",
     "name": "菠菜",
@@ -1456,11 +1456,11 @@
     "wormed": false
    },
    {
-    "batch_id": "f02cae46276e4f899f8186ce35e72653",
-    "bought_at": 1795749559.733535,
+    "batch_id": "6241c7a49c364030b5091300d1e2154f",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "dairy",
-    "expires_at": 1796181559.733535,
+    "expires_at": 1796653536.69756,
     "freshness": "fresh",
     "item_id": "egg",
     "name": "鸡蛋",
@@ -1468,11 +1468,11 @@
     "wormed": false
    },
    {
-    "batch_id": "5061191aaac947f7be523d20a6e563d3",
-    "bought_at": 1795749559.733535,
+    "batch_id": "91b4c8b74e204caa8aeaab81cfcdb903",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "staple_food",
-    "expires_at": 1796181559.733535,
+    "expires_at": 1796653536.69756,
     "freshness": "fresh",
     "item_id": "udon",
     "name": "乌冬面",
@@ -1482,25 +1482,25 @@
   ],
   "log": [
    {
-    "at": 1795749559.7399292,
+    "at": 1796221536.703924,
     "kind": "dizzy",
     "text": "吃了坏掉的坏汤,晕乎乎的"
    },
    {
-    "at": 1795749559.73911,
+    "at": 1796221536.7030861,
     "kind": "coupon",
     "text": "用户给了一张买菜券"
    },
    {
-    "at": 1795749559.733535,
+    "at": 1796221536.69756,
     "kind": "bought",
     "text": "用户买了菠菜×1、鸡蛋×6、乌冬面×1"
    }
   ],
-  "now": 1795749559.748888,
+  "now": 1796221536.71299,
   "satiety": {
    "enabled": true,
-   "updated_at": 1795749559.7399292,
+   "updated_at": 1796221536.703924,
    "value": 60.0
   },
   "staples": [
@@ -1509,7 +1509,7 @@
    "盐",
    "酱油"
   ],
-  "text": "冰箱:鸡蛋×6(11-27买的)、菠菜×1、乌冬面×1。米油盐酱油常备。\n买菜券 1/3 张。\n能买的:叶菜 菠菜/茼蒿/小葱/生菜;蔬菜 番茄/黄瓜/青椒/茄子/蘑菇/白菜/西蓝花/豆芽;根茎 胡萝卜/土豆/洋葱/白萝卜;蛋奶豆 鸡蛋/牛奶/豆腐/黄油/奶酪/味噌;肉和海鲜 牛肉/猪肉/鸡腿/虾/三文鱼/猪肉薄切;主食 乌冬面/面条;水果 草莓/苹果/柠檬。\n你还有点晕乎乎的,14:49 前后缓过来。\n饱食度 60%。",
+  "text": "冰箱:鸡蛋×6(12-02买的)、菠菜×1、乌冬面×1。米油盐酱油常备。\n买菜券 1/3 张。\n能买的:叶菜 菠菜/茼蒿/小葱/生菜;蔬菜 番茄/黄瓜/青椒/茄子/蘑菇/白菜/西蓝花/豆芽;根茎 胡萝卜/土豆/洋葱/白萝卜;蛋奶豆 鸡蛋/牛奶/豆腐/黄油/奶酪/味噌;肉和海鲜 牛肉/猪肉/鸡腿/虾/三文鱼/猪肉薄切;主食 乌冬面/面条;水果 草莓/苹果/柠檬。\n你还有点晕乎乎的,01:55 前后缓过来。\n饱食度 60%。",
   "who": "aster"
  },
  "fridge_kinds": {
@@ -1519,16 +1519,16 @@
   },
   "dizzy": {
    "dish": "坏汤",
-   "since": 1795749559.7399292,
-   "until": 1795758559.7399292
+   "since": 1796221536.703924,
+   "until": 1796230536.703924
   },
   "items": [
    {
-    "batch_id": "567c85c7167d4582b8abdd024e468218",
-    "bought_at": 1795749559.733535,
+    "batch_id": "792a0fe96ce143a093f4c7a402890de8",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "leafy",
-    "expires_at": 1795922359.733535,
+    "expires_at": 1796394336.69756,
     "freshness": "fresh",
     "item_id": "spinach",
     "name": "菠菜",
@@ -1536,11 +1536,11 @@
     "wormed": false
    },
    {
-    "batch_id": "f02cae46276e4f899f8186ce35e72653",
-    "bought_at": 1795749559.733535,
+    "batch_id": "6241c7a49c364030b5091300d1e2154f",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "dairy",
-    "expires_at": 1796181559.733535,
+    "expires_at": 1796653536.69756,
     "freshness": "fresh",
     "item_id": "egg",
     "name": "鸡蛋",
@@ -1548,11 +1548,11 @@
     "wormed": false
    },
    {
-    "batch_id": "5061191aaac947f7be523d20a6e563d3",
-    "bought_at": 1795749559.733535,
+    "batch_id": "91b4c8b74e204caa8aeaab81cfcdb903",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "staple_food",
-    "expires_at": 1796181559.733535,
+    "expires_at": 1796653536.69756,
     "freshness": "fresh",
     "item_id": "udon",
     "name": "乌冬面",
@@ -1566,13 +1566,13 @@
      "state": "none",
      "v": 0
     },
-    "batch_id": "2b09e0d712574edbae9e0342efbb6ff4",
-    "bought_at": 1795750159.7861261,
+    "batch_id": "0cddfc67d42f4ae385ccb3f937eac7f1",
+    "bought_at": 1796222136.7466052,
     "by": "her",
     "category": "fruit",
-    "expires_at": 1796354959.7861261,
+    "expires_at": 1796826936.7466052,
     "freshness": "fresh",
-    "item_id": "u_7baf81883c",
+    "item_id": "u_08487ac35f",
     "name": "柿子",
     "qty": 1,
     "wormed": false
@@ -1580,30 +1580,30 @@
   ],
   "log": [
    {
-    "at": 1795750159.7861261,
+    "at": 1796222136.7466052,
     "kind": "bought",
     "text": "用户买了柿子×1"
    },
    {
-    "at": 1795749559.7399292,
+    "at": 1796221536.703924,
     "kind": "dizzy",
     "text": "吃了坏掉的坏汤,晕乎乎的"
    },
    {
-    "at": 1795749559.73911,
+    "at": 1796221536.7030861,
     "kind": "coupon",
     "text": "用户给了一张买菜券"
    },
    {
-    "at": 1795749559.733535,
+    "at": 1796221536.69756,
     "kind": "bought",
     "text": "用户买了菠菜×1、鸡蛋×6、乌冬面×1"
    }
   ],
-  "now": 1795750159.788764,
+  "now": 1796222136.749227,
   "satiety": {
    "enabled": true,
-   "updated_at": 1795750159.772434,
+   "updated_at": 1796222136.7346509,
    "value": 98.5
   },
   "staples": [
@@ -1612,7 +1612,7 @@
    "盐",
    "酱油"
   ],
-  "text": "冰箱:鸡蛋×5(11-27买的)、菠菜×1、乌冬面×1、柿子×1。米油盐酱油常备。\n买菜券 1/3 张。\n能买的:叶菜 菠菜/茼蒿/小葱/生菜;蔬菜 番茄/黄瓜/青椒/茄子/蘑菇/白菜/西蓝花/豆芽;根茎 胡萝卜/土豆/洋葱/白萝卜;蛋奶豆 鸡蛋/牛奶/豆腐/黄油/奶酪/味噌;肉和海鲜 牛肉/猪肉/鸡腿/虾/三文鱼/猪肉薄切;主食 乌冬面/面条;水果 草莓/苹果/柠檬/柿子。\n你还有点晕乎乎的,14:49 前后缓过来。\n饱食度 98%。",
+  "text": "冰箱:鸡蛋×5(12-02买的)、菠菜×1、乌冬面×1、柿子×1。米油盐酱油常备。\n买菜券 1/3 张。\n能买的:叶菜 菠菜/茼蒿/小葱/生菜;蔬菜 番茄/黄瓜/青椒/茄子/蘑菇/白菜/西蓝花/豆芽;根茎 胡萝卜/土豆/洋葱/白萝卜;蛋奶豆 鸡蛋/牛奶/豆腐/黄油/奶酪/味噌;肉和海鲜 牛肉/猪肉/鸡腿/虾/三文鱼/猪肉薄切;主食 乌冬面/面条;水果 草莓/苹果/柠檬/柿子。\n你还有点晕乎乎的,01:55 前后缓过来。\n饱食度 98%。",
   "who": "aster"
  },
  "fridge_off": {
@@ -1622,16 +1622,16 @@
   },
   "dizzy": {
    "dish": "坏汤",
-   "since": 1795749559.7399292,
-   "until": 1795758559.7399292
+   "since": 1796221536.703924,
+   "until": 1796230536.703924
   },
   "items": [
    {
-    "batch_id": "567c85c7167d4582b8abdd024e468218",
-    "bought_at": 1795749559.733535,
+    "batch_id": "792a0fe96ce143a093f4c7a402890de8",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "leafy",
-    "expires_at": 1795922359.733535,
+    "expires_at": 1796394336.69756,
     "freshness": "fresh",
     "item_id": "spinach",
     "name": "菠菜",
@@ -1639,11 +1639,11 @@
     "wormed": false
    },
    {
-    "batch_id": "f02cae46276e4f899f8186ce35e72653",
-    "bought_at": 1795749559.733535,
+    "batch_id": "6241c7a49c364030b5091300d1e2154f",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "dairy",
-    "expires_at": 1796181559.733535,
+    "expires_at": 1796653536.69756,
     "freshness": "fresh",
     "item_id": "egg",
     "name": "鸡蛋",
@@ -1651,11 +1651,11 @@
     "wormed": false
    },
    {
-    "batch_id": "5061191aaac947f7be523d20a6e563d3",
-    "bought_at": 1795749559.733535,
+    "batch_id": "91b4c8b74e204caa8aeaab81cfcdb903",
+    "bought_at": 1796221536.69756,
     "by": "her",
     "category": "staple_food",
-    "expires_at": 1796181559.733535,
+    "expires_at": 1796653536.69756,
     "freshness": "fresh",
     "item_id": "udon",
     "name": "乌冬面",
@@ -1669,13 +1669,13 @@
      "state": "none",
      "v": 0
     },
-    "batch_id": "2b09e0d712574edbae9e0342efbb6ff4",
-    "bought_at": 1795750159.7861261,
+    "batch_id": "0cddfc67d42f4ae385ccb3f937eac7f1",
+    "bought_at": 1796222136.7466052,
     "by": "her",
     "category": "fruit",
-    "expires_at": 1796354959.7861261,
+    "expires_at": 1796826936.7466052,
     "freshness": "fresh",
-    "item_id": "u_7baf81883c",
+    "item_id": "u_08487ac35f",
     "name": "柿子",
     "qty": 1,
     "wormed": false
@@ -1683,30 +1683,30 @@
   ],
   "log": [
    {
-    "at": 1795750159.7861261,
+    "at": 1796222136.7466052,
     "kind": "bought",
     "text": "用户买了柿子×1"
    },
    {
-    "at": 1795749559.7399292,
+    "at": 1796221536.703924,
     "kind": "dizzy",
     "text": "吃了坏掉的坏汤,晕乎乎的"
    },
    {
-    "at": 1795749559.73911,
+    "at": 1796221536.7030861,
     "kind": "coupon",
     "text": "用户给了一张买菜券"
    },
    {
-    "at": 1795749559.733535,
+    "at": 1796221536.69756,
     "kind": "bought",
     "text": "用户买了菠菜×1、鸡蛋×6、乌冬面×1"
    }
   ],
-  "now": 1795750159.793008,
+  "now": 1796222136.752992,
   "satiety": {
    "enabled": false,
-   "updated_at": 1795750159.772434,
+   "updated_at": 1796222136.7346509,
    "value": 98.5
   },
   "staples": [
@@ -1715,7 +1715,7 @@
    "盐",
    "酱油"
   ],
-  "text": "冰箱:鸡蛋×5(11-27买的)、菠菜×1、乌冬面×1、柿子×1。米油盐酱油常备。\n买菜券 1/3 张。\n能买的:叶菜 菠菜/茼蒿/小葱/生菜;蔬菜 番茄/黄瓜/青椒/茄子/蘑菇/白菜/西蓝花/豆芽;根茎 胡萝卜/土豆/洋葱/白萝卜;蛋奶豆 鸡蛋/牛奶/豆腐/黄油/奶酪/味噌;肉和海鲜 牛肉/猪肉/鸡腿/虾/三文鱼/猪肉薄切;主食 乌冬面/面条;水果 草莓/苹果/柠檬/柿子。\n你还有点晕乎乎的,14:49 前后缓过来。",
+  "text": "冰箱:鸡蛋×5(12-02买的)、菠菜×1、乌冬面×1、柿子×1。米油盐酱油常备。\n买菜券 1/3 张。\n能买的:叶菜 菠菜/茼蒿/小葱/生菜;蔬菜 番茄/黄瓜/青椒/茄子/蘑菇/白菜/西蓝花/豆芽;根茎 胡萝卜/土豆/洋葱/白萝卜;蛋奶豆 鸡蛋/牛奶/豆腐/黄油/奶酪/味噌;肉和海鲜 牛肉/猪肉/鸡腿/虾/三文鱼/猪肉薄切;主食 乌冬面/面条;水果 草莓/苹果/柠檬/柿子。\n你还有点晕乎乎的,01:55 前后缓过来。",
   "who": "aster"
  },
  "jars": {
@@ -1723,7 +1723,7 @@
   "goods": [],
   "jars": [
    {
-    "due_at": 1796009359.812219,
+    "due_at": 1796481336.770994,
     "freshness": "fresh",
     "goods_name": "苹果酒",
     "how": "sugar",
@@ -1733,7 +1733,7 @@
     "note": "给冬天",
     "odd": 0,
     "seal_key": "6f5608984b3f7d1a",
-    "sealed_at": 1795750159.812219,
+    "sealed_at": 1796222136.770994,
     "slot": 1,
     "state": "sealed",
     "who": "aster"
@@ -1774,15 +1774,15 @@
  },
  "kitchen": {
   "cooking": [],
-  "now": 1795750159.770319,
+  "now": 1796222136.732228,
   "recent": [
    {
     "cancelled_at": null,
-    "created_at": 1795749559.755105,
+    "created_at": 1796221536.718823,
     "dish": "煎蛋",
     "duration_seconds": 300,
     "eaten_at": null,
-    "id": "698bea8784964a30ba78c9e8e1115841",
+    "id": "d27b3c7cb8884967b2cac827e0743328",
     "ingredients": [
      {
       "freshness": "fresh",
@@ -1790,8 +1790,8 @@
       "qty": 1
      }
     ],
-    "menu_added_at": 1795750159.7636302,
-    "menu_row_id": "06f8699d91a34bfa8444d0e286da2369",
+    "menu_added_at": 1796222136.726294,
+    "menu_row_id": "b398b5f973b74e14a4333a0c4dca16c3",
     "method": "fry",
     "mishap_id": null,
     "mishap_ver": null,
@@ -1801,11 +1801,11 @@
     "recipe_link": null,
     "recipe_version": null,
     "remaining_seconds": 0,
-    "served_at": 1795749859.755105,
-    "started_at": 1795749559.755105,
+    "served_at": 1796221836.718823,
+    "started_at": 1796221536.718823,
     "status": "served",
     "who": "aster",
-    "woke_at": 1795750159.765734,
+    "woke_at": 1796222136.7281559,
     "worm_state": null,
     "wormed_at": null
    }
@@ -1815,7 +1815,7 @@
  "ledger": {
   "orders": [
    {
-    "created_at": 1795750759.852192,
+    "created_at": 1796222736.807675,
     "id": "h_bc93f5dde973d7c43996",
     "item_name": "山楂糖葫芦",
     "payer": "her",
@@ -1829,14 +1829,14 @@
  "meals": {
   "meals": [
    {
-    "at": 1795750159.772434,
-    "id": "4eb71c0525804f89a1f3414222da0e5d",
+    "at": 1796222136.7346509,
+    "id": "9e52e8d101c6497c9f4dc5c0676ee58b",
     "meal": "茄汁滑蛋",
     "note": null
    }
   ],
-  "now": 1795750159.776486,
-  "since": 1795705200.0,
+  "now": 1796222136.737342,
+  "since": 1796137200.0,
   "who": "aster"
  },
  "missing": {
@@ -1855,14 +1855,14 @@
  "orders": {
   "orders": [
    {
-    "created_at": 1795750159.8008761,
+    "created_at": 1796222136.76096,
     "his_note": "",
-    "id": "o-b804586a",
+    "id": "o-9b87748e",
     "identity": "hc-e0a19bc9",
     "name": "蒸水蛋",
-    "session_id": "f34f3da450244ece96ecace4b34f2064",
+    "session_id": "655ca4fc72b147e5ad3b31cc7929d0ce",
     "state": "done",
-    "updated_at": 1795750759.820315,
+    "updated_at": 1796222736.777442,
     "who": "aster"
    }
   ],
@@ -1873,9 +1873,9 @@
   "enabled": true,
   "items": [
    {
-    "created_at": 1795750159.777455,
+    "created_at": 1796222136.738283,
     "memo": "困了就喝",
-    "menu_row_id": "51af5e6fbf1d417fa73d7da361c8fa1d",
+    "menu_row_id": "68bfb028a71147b4acda1c384b573291",
     "note": "回 30% 体力 · 困了就喝",
     "pct": 30,
     "state": "pending",
@@ -1894,9 +1894,9 @@
   "enabled": false,
   "items": [
    {
-    "created_at": 1795750159.777455,
+    "created_at": 1796222136.738283,
     "memo": "困了就喝",
-    "menu_row_id": "51af5e6fbf1d417fa73d7da361c8fa1d",
+    "menu_row_id": "68bfb028a71147b4acda1c384b573291",
     "note": "回 30% 体力 · 困了就喝",
     "pct": 30,
     "state": "pending",
@@ -2035,10 +2035,10 @@
  "snacks": {
   "cap_max": 20,
   "cap_min": 0,
-  "day": "2026-11-27",
+  "day": "2026-12-02",
   "energy_enabled": true,
   "recent": [],
-  "resets_at": 1795806000.0,
+  "resets_at": 1796238000.0,
   "snacks": [
    {
     "cap": 3,
@@ -2122,10 +2122,10 @@
  "snacks_off": {
   "cap_max": 20,
   "cap_min": 0,
-  "day": "2026-11-27",
+  "day": "2026-12-02",
   "energy_enabled": false,
   "recent": [],
-  "resets_at": 1795806000.0,
+  "resets_at": 1796238000.0,
   "snacks": [
    {
     "cap": 3,
@@ -2209,7 +2209,7 @@
  "stopped": {
   "recipes": [
    {
-    "at": 1795750759.8630772,
+    "at": 1796222736.8185651,
     "id": "hc-d9b1068d",
     "name": "西红柿炒鸡蛋",
     "why": "写错了"
@@ -2221,7 +2221,7 @@
   "flower": null,
   "flower_requests": [],
   "mine": [],
-  "now": 1795750759.8495018,
+  "now": 1796222736.804685,
   "on": true,
   "today": {
    "cap": 60,
@@ -2229,7 +2229,7 @@
    "spent": 0
   },
   "visit": {
-   "arrive_at": 1795750759.848432,
+   "arrive_at": 1796222736.803544,
    "goods": [
     {
      "id": "hawthorn_stick",
@@ -2257,8 +2257,8 @@
     }
    ],
    "id": "v1",
-   "leave_at": 1795753759.848432,
-   "left_s": 2999.9989302158356,
+   "leave_at": 1796225736.803544,
+   "left_s": 2999.9988589286804,
    "name": "糖葫芦",
    "vendor": "tanghulu",
    "who": "卖糖葫芦的"

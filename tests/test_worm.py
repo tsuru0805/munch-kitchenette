@@ -126,7 +126,11 @@ def test_eating_wormed_dish_counts_as_spoiled(clock):
     now = clock["now"]
     serve(B, "虾仁炒蛋", now - 86400)
     Menu().run(now=now)
-    assert kitchen.on_eat(B, "虾仁炒蛋", key="k1") == fridge.SPOILED
+    # a pot on the menu is eaten through its menu row; by name alone it is not
+    assert kitchen.on_eat(B, "虾仁炒蛋", key="k0") == "her"
+    assert kitchen._conn().execute("SELECT eaten_at FROM cook_sessions").fetchone()[0] is None
+    assert kitchen.on_eat(B, "虾仁炒蛋", key="k1", menu_rows=[{"id": "r1", "dish": "虾仁炒蛋"}],
+                          cross=False) == fridge.SPOILED
     assert fridge.overview(B)["dizzy"]["dish"] == "虾仁炒蛋"
 
 

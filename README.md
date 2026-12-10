@@ -2,6 +2,8 @@
 
 [English](README.en.md)
 
+[最新版本与更新记录](CHANGELOG.md) · [致谢](THANKS.md)
+
 > 🆕 **装过上一版？** [从 0.2.2 升到 0.2.3：一条命令，数据不用动 →](docs/UPGRADE.md#upgrade-0.2.3-zh)
 
 **为你的小机，搭建一间充满烟火气的专属小厨房吧！✨**

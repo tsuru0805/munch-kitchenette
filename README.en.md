@@ -2,6 +2,8 @@
 
 [中文](README.md)
 
+[Changelog (in Chinese)](CHANGELOG.md) · [Thanks](THANKS.md)
+
 > 🆕 **Installed the previous version?** [From 0.2.2 to 0.2.3: one command, nothing to do with your data →](docs/UPGRADE.md#upgrade-0.2.3)
 
 **Build your AI companion a little kitchen of his own, one that smells of real cooking. ✨**
